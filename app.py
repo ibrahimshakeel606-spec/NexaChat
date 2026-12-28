@@ -727,5 +727,106 @@ def privacy_policy_page():
 </html>"""
 
 
+
+# --- LINKED DEVICES (WHATSAPP WEB STYLE PAIRING & DEVICE LIST) ---
+LINKED_SESSIONS = {}
+
+@app.route('/api/linked_devices/request_code', methods=['POST'])
+def request_link_code():
+    import random
+    code = str(random.randint(100000, 999999))
+    device_name = request.json.get('device_name', 'Desktop / Laptop Browser')
+    LINKED_SESSIONS[code] = {
+        'status': 'waiting',
+        'device_name': device_name,
+        'created_at': datetime.now().strftime("%I:%M %p, %d %b")
+    }
+    return jsonify({"code": code})
+
+@app.route('/api/linked_devices/approve', methods=['POST'])
+def approve_link_code():
+    data = request.json
+    code = str(data.get('code', '')).strip()
+    user_info = data.get('user', {})
+    if code not in LINKED_SESSIONS:
+        return jsonify({"status": "error", "message": "Invalid or expired Pairing Code!"})
+    LINKED_SESSIONS[code]['status'] = 'approved'
+    LINKED_SESSIONS[code]['user'] = user_info
+
+    # Save linked device in SQLite DB so user can view & manage linked devices
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS linked_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_phone TEXT,
+        device_code TEXT,
+        device_name TEXT,
+        linked_at TEXT
+    )""")
+    c.execute("INSERT INTO linked_devices (owner_phone, device_code, device_name, linked_at) VALUES (?, ?, ?, ?)",
+              (user_info.get('phone', ''), code, LINKED_SESSIONS[code]['device_name'], datetime.now().strftime("%d %b %Y, %I:%M %p")))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "success", "device_name": LINKED_SESSIONS[code]['device_name']})
+
+@app.route('/api/linked_devices/check/<code>', methods=['GET'])
+def check_link_status(code):
+    sess = LINKED_SESSIONS.get(str(code).strip())
+    if not sess:
+        return jsonify({"status": "expired"})
+    if sess['status'] == 'approved':
+        return jsonify({"status": "approved", "user": sess['user']})
+    return jsonify({"status": "waiting"})
+
+@app.route('/api/linked_devices/list', methods=['POST'])
+def list_linked_devices():
+    phone = request.json.get('phone', '')
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS linked_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_phone TEXT,
+        device_code TEXT,
+        device_name TEXT,
+        linked_at TEXT
+    )""")
+    c.execute("SELECT id, device_code, device_name, linked_at FROM linked_devices WHERE owner_phone=? ORDER BY id DESC", (phone,))
+    rows = [{"id": r[0], "code": r[1], "device_name": r[2], "linked_at": r[3]} for r in c.fetchall()]
+    conn.close()
+    return jsonify({"devices": rows})
+
+@app.route('/api/linked_devices/remove', methods=['POST'])
+def remove_linked_device():
+    dev_id = request.json.get('id')
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("DELETE FROM linked_devices WHERE id=?", (dev_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "success"})
+
+
+
+@app.route('/api/linked_devices/request_by_phone', methods=['POST'])
+def request_link_by_phone():
+    import random
+    data = request.json
+    target_phone = norm_id(data.get('phone', '')) if 'norm_id' in globals() else data.get('phone', '').strip()
+    dev_name = data.get('device_name', 'New Computer / Device')
+    code = str(random.randint(100000, 999999))
+    LINKED_SESSIONS[code] = {
+        'status': 'waiting',
+        'device_name': dev_name,
+        'created_at': datetime.now().strftime("%I:%M %p, %d %b")
+    }
+    # Send real-time approval notification to the user's primary phone!
+    socketio.emit('device_link_notification', {
+        'code': code,
+        'device_name': dev_name,
+        'target_phone': target_phone
+    }, room=target_phone)
+    return jsonify({"status": "sent", "code": code})
+
+
 if __name__ == '__main__':
     socketio.run(app, host='0.0.0.0', port=5000, debug=True)

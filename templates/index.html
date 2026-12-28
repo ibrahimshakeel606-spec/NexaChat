@@ -2722,6 +2722,12 @@ function startLockChatFlow(e) {
             </div>
 
             <div class="wa-menu-list">
+
+                <div class="wa-menu-item" onclick="openLinkedDevicesHub()">
+                    <div class="wa-menu-icon">💻</div>
+                    <div class="wa-menu-text"><strong>Linked Devices</strong><span>Link Computer, Laptop or Web Browser via QR / Code</span></div>
+                    <span>›</span>
+                </div>
                 <div class="wa-menu-item" onclick="openSettingsSub('sub-general', 'General & Appearance')">
                     <div class="wa-menu-icon">⚙️</div>
                     <div class="wa-menu-text"><strong>General</strong><span>Language, Theme, App Icon, Wallpaper, Enter-to-Send</span></div>
@@ -2767,7 +2773,7 @@ function startLockChatFlow(e) {
                     <div class="wa-menu-text"><strong>Help & Feedback</strong><span>FAQs, Send Feedback to Owner, App Version Info</span></div>
                     <span>›</span>
                 </div>
-                <div class="wa-menu-item" onclick="openSettingsSub('sub-policy', 'Privacy Policy & Terms')">
+                <div class="wa-menu-item" onclick="window.open('/privacy-policy', '_blank')">
                     <div class="wa-menu-icon">📜</div>
                     <div class="wa-menu-text"><strong>Privacy Policy</strong><span>Data Protection, End-to-End Encryption & Terms of Use</span></div>
                     <span>›</span>
@@ -2893,6 +2899,7 @@ function startLockChatFlow(e) {
                     <span>Incoming Call Ringtone</span>
                     <div style="display:flex; gap:6px;">
                         <select id="ringtoneSelect" onchange="saveRingtoneChoice()" style="padding:6px;">
+                            <option value="auto" selected>📱 Auto (Phone Ringtone & Vibrate)</option>
                             <option value="classic">Classic Bell</option>
                             <option value="digital">Digital Melody</option>
                             <option value="royal">Royal Chime</option>
@@ -3184,7 +3191,7 @@ const socket = (typeof io !== 'undefined') ? io() : { emit: function(){}, on: fu
 let currentUser = null, savedContacts = [], activeMode = 'chat', activeTargetId = null, activeContactObj = null, replyQuoteText = "", typingTimeout = null;
 let mediaRecorder = null, audioChunks = [], isRecording = false, peerConnection = null, localStream = null, currentCallPeer = null, incomingOffer = null, incomingCallType = null;
 let lastRenderedDate = "", currentDisappearSec = 0, loadedStickerImg = null;
-const rtcConfig = { iceServers: [{ urls: 'stun:google.com' }] };
+const rtcConfig = { iceServers: [{ urls: 'stun:google.com' }, { urls: 'stun:google.com' }, { urls: 'stun:google.com' }, { urls: 'stun:twilio.com' }] };
 
 function savePersistentUser(u) {
     const s = JSON.stringify(u);
@@ -6671,7 +6678,7 @@ window.openModal = function(id) {
 <script>
 (function() {
     localStorage.removeItem('pakconnect_custom_icon');
-    var logoUrl = '/static/logo.png?v=' + Date.now();
+    var logoUrl = '/static/logo.png?v=99?v=' + Date.now();
 
     // Update Browser Favicon
     var fav = document.querySelector('link[rel="icon"]');
@@ -6697,6 +6704,392 @@ window.openModal = function(id) {
         headerTitle.prepend(img);
     }
 })();
+</script>
+
+
+<script>
+// --- MOBILE APK MIC, PHONE NORMALIZATION & REAL-TIME SYNC FIX ---
+(function() {
+    function normalizeClientPhone(raw) {
+        if (!raw) return "";
+        var s = String(raw).trim().toLowerCase();
+        if (s.indexOf('@') !== -1 || s === 'pakai_bot') return s;
+        var d = s.replace(/\D/g, '');
+        if (d.indexOf('92') === 0 && d.length === 12) return '+' + d;
+        if (d.indexOf('0') === 0 && d.length === 11) return '+92' + d.slice(1);
+        if (d.length === 10 && d.indexOf('3') === 0) return '+92' + d;
+        return d ? ('+' + d) : s;
+    }
+
+    // Re-join socket room every 5 seconds so mobile background/sleep never drops connection
+    setInterval(function() {
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.phone && typeof socket !== 'undefined') {
+            currentUser.phone = normalizeClientPhone(currentUser.phone);
+            socket.emit('register_socket', { phone: currentUser.phone });
+        }
+    }, 5000);
+
+    // Poll active chat messages every 3 seconds as backup if mobile socket slept
+    setInterval(async function() {
+        if (typeof activeMode !== 'undefined' && activeMode === 'chat' && typeof activeTargetId !== 'undefined' && activeTargetId && typeof currentUser !== 'undefined' && currentUser) {
+            try {
+                var res = await fetch('/api/messages', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user1: currentUser.phone, user2: activeTargetId })
+                });
+                var data = await res.json();
+                var msgs = data.messages || [];
+                msgs.forEach(function(m) {
+                    if (m.id && !document.getElementById('msg-' + m.id) && typeof appendMessage === 'function') {
+                        appendMessage(m);
+                    }
+                });
+            } catch (e) {}
+        }
+    }, 3000);
+
+    // Ensure Mic button gives clear feedback on Android APK if permission is denied by WebView
+    var origRec = window.toggleRecording;
+    window.toggleRecording = async function() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert("Android App Mic Permission: Please open Phone Settings > Apps > NexaChat > Permissions > Allow Microphone, or open your Railway link in Google Chrome!");
+            return;
+        }
+        try {
+            await origRec();
+        } catch (err) {
+            alert("Mic Permission Blocked: Allow Microphone in Android App Settings or use Chrome browser.");
+        }
+    };
+})();
+</script>
+
+
+<script>
+// --- AUTO PHONE RINGTONE, VIBRATION & DEDICATED PRIVACY POLICY ---
+(function() {
+    if (!localStorage.getItem('pakconnect_ringtone')) {
+        localStorage.setItem('pakconnect_ringtone', 'auto');
+    }
+
+    var vibInterval = null;
+    var origStartRing = window.startRingingSound;
+    window.startRingingSound = function() {
+        var choice = localStorage.getItem('pakconnect_ringtone') || 'auto';
+        // Trigger native mobile vibration pattern (like real phone incoming call)
+        if ('vibrate' in navigator) {
+            navigator.vibrate([800, 400, 800, 400]);
+            clearInterval(vibInterval);
+            vibInterval = setInterval(function() {
+                navigator.vibrate([800, 400, 800, 400]);
+            }, 2500);
+        }
+        // Play realistic dual-tone phone ring cadence when set to 'auto'
+        if (choice === 'auto') {
+            try {
+                var ctx = new (window.AudioContext || window.webkitAudioContext)();
+                window._autoRingTimer = setInterval(function() {
+                    var osc1 = ctx.createOscillator();
+                    var osc2 = ctx.createOscillator();
+                    var gain = ctx.createGain();
+                    osc1.type = 'sine'; osc2.type = 'sine';
+                    osc1.frequency.value = 440; osc2.frequency.value = 480;
+                    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.1);
+                    osc1.connect(gain); osc2.connect(gain); gain.connect(ctx.destination);
+                    osc1.start(); osc2.start();
+                    osc1.stop(ctx.currentTime + 1.1); osc2.stop(ctx.currentTime + 1.1);
+                }, 2000);
+            } catch (e) {}
+        } else if (typeof origStartRing === 'function') {
+            origStartRing();
+        }
+    };
+
+    var origStopRing = window.stopRingingSound;
+    window.stopRingingSound = function() {
+        if ('vibrate' in navigator) navigator.vibrate(0);
+        if (vibInterval) { clearInterval(vibInterval); vibInterval = null; }
+        if (window._autoRingTimer) { clearInterval(window._autoRingTimer); window._autoRingTimer = null; }
+        if (typeof origStopRing === 'function') origStopRing();
+    };
+})();
+</script>
+
+
+<!-- Computer/Laptop Pairing Modal (QR Code + 6-Digit Code) -->
+<div class="modal" id="computerQrPairModal" style="z-index:10000;">
+    <div class="modal-content" style="max-width:380px; text-align:center;">
+        <h3>💻 Link This Device</h3>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Open NexaChat on your Phone > <b>Settings > Linked Devices</b> > tap <b>Link a Device</b> and scan QR or enter the 6-digit code:</p>
+        <div style="background:white; padding:12px; border-radius:14px; display:inline-block; margin-bottom:10px;">
+            <img id="pairQrImg" src="" alt="QR Code" style="width:170px; height:170px; display:block;">
+        </div>
+        <div style="font-size:11px; color:#38bdf8; margin-bottom:4px;">OR ENTER 6-DIGIT PAIRING CODE ON PHONE:</div>
+        <div id="pairSixDigitCode" style="font-family:monospace; font-size:28px; font-weight:bold; letter-spacing:6px; background:#0f172a; padding:10px; border-radius:10px; border:1px solid #3b82f6; color:#10b981; margin-bottom:12px;">------</div>
+        <div id="pairStatusText" style="font-size:12px; color:#eab308; margin-bottom:12px;">⏳ Waiting for approval from your phone...</div>
+        
+        <div style="border-top:1px solid #334155; padding-top:10px; margin-top:8px; text-align:left;">
+            <label style="font-size:11px; color:#38bdf8; display:block; margin-bottom:4px;">🔔 OR LINK VIA PHONE NOTIFICATION:</label>
+            <div style="display:flex; gap:6px;">
+                <input type="text" id="notifPairPhoneInput" placeholder="Enter your Phone (+92...)" style="margin:0; font-size:12px;">
+                <button class="btn" style="background:#8b5cf6; width:auto; font-size:12px; white-space:nowrap;" onclick="sendDeviceNotifRequest()">Send Alert</button>
+            </div>
+        </div>
+        <button class="btn" style="background:#475569; margin-top:10px;" onclick="closeComputerLinkScreen()">Cancel</button>
+
+    </div>
+</div>
+
+<!-- Mobile / Main Account Linked Devices Hub Modal -->
+<div class="modal" id="linkedDevicesHubModal" style="z-index:10000;">
+    <div class="modal-content" style="max-width:410px;">
+        <h3>💻 Linked Devices</h3>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:12px;">Use NexaChat on your computer, laptop, or tablet simultaneously.</p>
+        <div style="background:var(--bg-dark, #0f172a); padding:12px; border-radius:12px; border:1px solid var(--border, #334155); margin-bottom:14px;">
+            <label style="font-size:12px; color:#38bdf8; display:block; margin-bottom:6px; font-weight:bold;">🔗 Link a New Computer / Laptop:</label>
+            <div style="display:flex; gap:8px;">
+                <input type="text" id="approveCodeInput" maxlength="6" placeholder="Enter 6-digit code" style="margin:0; text-align:center; font-size:16px; letter-spacing:3px; font-weight:bold;">
+                <button class="btn" style="background:#10b981; width:auto; white-space:nowrap;" onclick="approveDeviceFromPhone()">Link Device</button>
+            </div>
+        </div>
+        <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:bold;">Active Linked Devices:</div>
+        <div id="activeLinkedDevicesList" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+        <button class="btn" style="background:#475569;" onclick="closeModal('linkedDevicesHubModal')">Close</button>
+    </div>
+</div>
+
+<script>
+var pairPollTimer = null;
+
+window.openComputerLinkScreen = async function() {
+    var devName = navigator.platform || 'Web Browser';
+    if (navigator.userAgent.indexOf('Windows') !== -1) devName = 'Windows PC (Chrome)';
+    else if (navigator.userAgent.indexOf('Mac') !== -1) devName = 'MacBook / iMac';
+    else if (navigator.userAgent.indexOf('Android') !== -1) devName = 'Android Device';
+
+    openModal('computerQrPairModal');
+    document.getElementById('pairSixDigitCode').innerText = '......';
+    document.getElementById('pairStatusText').innerText = '⏳ Generating pairing code...';
+
+    var res = await fetch('/api/linked_devices/request_code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_name: devName })
+    });
+    var d = await res.json();
+    var code = d.code;
+    document.getElementById('pairSixDigitCode').innerText = code;
+    document.getElementById('pairQrImg').src = 'https://qrserver.com_' + code + '_' + Date.now();
+    document.getElementById('pairStatusText').innerText = '⏳ Waiting for approval from your phone...';
+
+    clearInterval(pairPollTimer);
+    pairPollTimer = setInterval(async function() {
+        try {
+            var chk = await fetch('/api/linked_devices/check/' + code);
+            var st = await chk.json();
+            if (st.status === 'approved' && st.user) {
+                clearInterval(pairPollTimer);
+                closeModal('computerQrPairModal');
+                if (typeof completeLogin === 'function') {
+                    await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
+                }
+            }
+        } catch (e) {}
+    }, 2000);
+};
+
+window.closeComputerLinkScreen = function() {
+    clearInterval(pairPollTimer);
+    closeModal('computerQrPairModal');
+};
+
+window.openLinkedDevicesHub = async function() {
+    if (typeof closeFullSettingsPage === 'function') closeFullSettingsPage();
+    document.getElementById('approveCodeInput').value = '';
+    openModal('linkedDevicesHubModal');
+    await loadLinkedDevicesList();
+};
+
+window.loadLinkedDevicesList = async function() {
+    var box = document.getElementById('activeLinkedDevicesList');
+    if (!box || typeof currentUser === 'undefined' || !currentUser) return;
+    box.innerHTML = '<div style="font-size:12px; color:#94a3b8;">Loading devices...</div>';
+    var res = await fetch('/api/linked_devices/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: currentUser.phone })
+    });
+    var data = await res.json();
+    var list = data.devices || [];
+    if (list.length === 0) {
+        box.innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">No linked computers yet.</div>';
+        return;
+    }
+    box.innerHTML = '';
+    list.forEach(function(dev) {
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:10px; background:var(--bg-dark, #0f172a); border:1px solid var(--border, #334155); border-radius:10px;';
+        row.innerHTML = '<div><strong>💻 ' + dev.device_name + '</strong><div style="font-size:11px; color:#10b981;">Linked: ' + dev.linked_at + '</div></div>' +
+                        '<button class="small-btn" style="background:#ef4444;" onclick="unlinkDeviceById(' + dev.id + ')">Log out</button>';
+        box.appendChild(row);
+    });
+};
+
+window.approveDeviceFromPhone = async function() {
+    var code = document.getElementById('approveCodeInput').value.trim();
+    if (code.length !== 6) {
+        alert("Please enter the 6-digit code shown on your computer!");
+        return;
+    }
+    var res = await fetch('/api/linked_devices/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code, user: currentUser })
+    });
+    var d = await res.json();
+    if (d.status === 'success') {
+        document.getElementById('approveCodeInput').value = '';
+        await loadLinkedDevicesList();
+        alert("✅ Device Linked (" + d.device_name + ")!");
+    } else {
+        alert(d.message || "Invalid Pairing Code!");
+    }
+};
+
+window.unlinkDeviceById = async function(id) {
+    await fetch('/api/linked_devices/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id })
+    });
+    await loadLinkedDevicesList();
+};
+</script>
+
+
+<script>
+var qrCamStream = null;
+var qrScanLoop = null;
+
+window.toggleLinkMethodPanel = function() {
+    var p = document.getElementById('linkMethodPanel');
+    if (!p) return;
+    if (p.style.display === 'block') {
+        p.style.display = 'none';
+        window.stopQrCameraScanner();
+    } else {
+        p.style.display = 'block';
+        window.switchLinkTab('qr');
+    }
+};
+
+window.switchLinkTab = async function(tab) {
+    document.getElementById('linkTabQr').style.display = (tab === 'qr') ? 'block' : 'none';
+    document.getElementById('linkTabCode').style.display = (tab === 'code') ? 'block' : 'none';
+    if (tab === 'qr') {
+        await window.startQrCameraScanner();
+    } else {
+        window.stopQrCameraScanner();
+    }
+};
+
+window.startQrCameraScanner = async function() {
+    window.stopQrCameraScanner();
+    var vid = document.getElementById('qrScannerVideo');
+    var hint = document.getElementById('qrScanHint');
+    if (!vid) return;
+    try {
+        qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        vid.srcObject = qrCamStream;
+        if ('BarcodeDetector' in window) {
+            var detector = new BarcodeDetector({ formats: ['qr_code'] });
+            qrScanLoop = setInterval(async function() {
+                try {
+                    var codes = await detector.detect(vid);
+                    if (codes && codes.length > 0) {
+                        var raw = codes[0].rawValue || '';
+                        var match = raw.match(/NEXACHAT_LINK_(\d{6})/);
+                        if (match && match[1]) {
+                            window.stopQrCameraScanner();
+                            document.getElementById('approveCodeInput').value = match[1];
+                            await window.approveDeviceFromPhone();
+                        }
+                    }
+                } catch (e) {}
+            }, 600);
+        } else if (hint) {
+            hint.innerText = "Camera active! If auto-scan isn't supported on this browser, tap '6-Digit Code' tab above.";
+        }
+    } catch (err) {
+        if (hint) hint.innerText = "Camera unavailable on this PC—use '6-Digit Code' tab above!";
+    }
+};
+
+window.stopQrCameraScanner = function() {
+    if (qrScanLoop) { clearInterval(qrScanLoop); qrScanLoop = null; }
+    if (qrCamStream) {
+        qrCamStream.getTracks().forEach(function(t) { t.stop(); });
+        qrCamStream = null;
+    }
+};
+
+// Send push-notification approval request from new device to main phone
+window.sendDeviceNotifRequest = async function() {
+    var phoneVal = (document.getElementById('notifPairPhoneInput').value || '').trim();
+    if (!phoneVal) {
+        alert("Enter your registered phone number first!");
+        return;
+    }
+    var devName = navigator.platform || 'Web Browser';
+    if (navigator.userAgent.indexOf('Windows') !== -1) devName = 'Windows PC (Chrome)';
+    else if (navigator.userAgent.indexOf('Android') !== -1) devName = 'Android Phone';
+
+    var res = await fetch('/api/linked_devices/request_by_phone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phoneVal, device_name: devName })
+    });
+    var d = await res.json();
+    if (d.code) {
+        document.getElementById('pairSixDigitCode').innerText = d.code;
+        document.getElementById('pairStatusText').innerText = '🔔 Notification sent to ' + phoneVal + '! Tap Approve on your phone...';
+        clearInterval(pairPollTimer);
+        pairPollTimer = setInterval(async function() {
+            var chk = await fetch('/api/linked_devices/check/' + d.code);
+            var st = await chk.json();
+            if (st.status === 'approved' && st.user) {
+                clearInterval(pairPollTimer);
+                closeModal('computerQrPairModal');
+                if (typeof completeLogin === 'function') {
+                    await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
+                }
+            }
+        }, 2000);
+    }
+};
+
+// Listen for incoming device link notification on primary phone & approve with 1 tap!
+if (typeof socket !== 'undefined') {
+    socket.on('device_link_notification', async function(data) {
+        if (typeof currentUser === 'undefined' || !currentUser) return;
+        if (confirm("🔔 Device Link Request!
+
+Device: " + data.device_name + "
+Code: " + data.code + "
+
+Approve and link this device to your NexaChat account?")) {
+            await fetch('/api/linked_devices/approve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: data.code, user: currentUser })
+            });
+            alert("✅ Device Approved & Linked!");
+            if (typeof loadLinkedDevicesList === 'function') loadLinkedDevicesList();
+        }
+    });
+}
 </script>
 
 </body>
