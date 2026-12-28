@@ -12,6 +12,22 @@ app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 socketio = SocketIO(app, cors_allowed_origins="*")
+
+def norm_id(val):
+    if not val:
+        return ""
+    s = str(val).strip().lower()
+    if "@" in s or s == "pakai_bot":
+        return s
+    digits = "".join(ch for ch in s if ch.isdigit())
+    if digits.startswith("92") and len(digits) == 12:
+        return "+" + digits
+    if digits.startswith("0") and len(digits) == 11:
+        return "+92" + digits[1:]
+    if len(digits) == 10 and digits.startswith("3"):
+        return "+92" + digits
+    return "+" + digits if digits else s
+
 DB_NAME = os.path.join(BASE_DIR, "pakconnect.db")
 online_users = set()
 
@@ -124,7 +140,7 @@ def add_contact():
 @app.route('/api/toggle_block', methods=['POST'])
 def toggle_block():
     data = request.json
-    owner = data['owner']
+    owner = norm_id(data['owner'])
     target = data['target']
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
@@ -650,6 +666,66 @@ def ai_chat():
     return jsonify({"reply": ans, "time": ts})
 
 
+
+@app.route('/privacy-policy')
+def privacy_policy_page():
+    return """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - NexaChat</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f172a; color: #f8fafc; line-height: 1.75; margin: 0; padding: 0; }
+        .container { max-width: 820px; margin: 40px auto; background: #1e293b; padding: 36px; border-radius: 18px; border: 1px solid #334155; box-shadow: 0 12px 35px rgba(0,0,0,0.5); }
+        h1 { color: #38bdf8; margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 14px; }
+        h2 { color: #10b981; margin-top: 26px; font-size: 19px; }
+        p, li { color: #cbd5e1; font-size: 15px; }
+        .badge { display: inline-block; background: #2563eb; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; margin-bottom: 12px; }
+        .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #334155; font-size: 13px; color: #94a3b8; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <span class="badge">Official Legal Document</span>
+        <h1>NexaChat Privacy Policy & Terms of Service</h1>
+        <p><strong>Effective Date:</strong> December 28, 2026 &nbsp;|&nbsp; <strong>App Name:</strong> NexaChat Messenger</p>
+        <p>Welcome to <strong>NexaChat</strong>. Your privacy and personal data security are our highest priority. This Privacy Policy explains how NexaChat collects, uses, protects, and handles information when you use our mobile application and web services.</p>
+
+        <h2>1. Information We Collect</h2>
+        <ul>
+            <li><strong>Account Information:</strong> When you create a NexaChat account, we collect your chosen display name, username, phone number or Gmail address, optional profile photo, and bio.</li>
+            <li><strong>Messages & Media:</strong> Text messages, voice notes, photos, videos, stickers, documents, polls, and status updates are transmitted securely to deliver real-time communication between you and your selected contacts.</li>
+            <li><strong>Contacts List:</strong> Contact numbers or emails you manually add are stored solely to display your personal chat list. We never sell or rent your contact list to third parties.</li>
+        </ul>
+
+        <h2>2. Device Permissions (Camera, Microphone & Location)</h2>
+        <ul>
+            <li><strong>Microphone:</strong> Used only when you record voice notes or participate in voice and video calls.</li>
+            <li><strong>Camera:</strong> Used only when you capture photos/videos or engage in live video calls.</li>
+            <li><strong>Location:</strong> Used strictly when you voluntarily tap "Share Live Location" inside a conversation.</li>
+        </ul>
+
+        <h2>3. End-to-End Encryption & Security Controls</h2>
+        <p>NexaChat provides built-in security features including peer-to-peer encrypted WebRTC voice and video calls, App Lock password protection, Secret Code Locked Chats, and Disappearing Messages that automatically delete after your chosen timer expires.</p>
+
+        <h2>4. Data Retention & User Control</h2>
+        <p>You maintain complete ownership of your data. At any time inside NexaChat Settings, you can clear individual chats, delete messages for everyone, delete contacts permanently, block users, or export a full backup of your account information.</p>
+
+        <h2>5. Children's Privacy</h2>
+        <p>NexaChat does not knowingly collect personal information from children under the age of 13. If you believe a child has provided personal data, please contact us immediately for removal.</p>
+
+        <h2>6. Changes to This Privacy Policy</h2>
+        <p>We may update this Privacy Policy periodically to reflect new features or legal requirements. Updates will be posted directly on this page with a revised effective date.</p>
+
+        <h2>7. Contact & Support</h2>
+        <p>If you have any questions regarding this Privacy Policy or data protection, please reach out through the <strong>Help & Feedback</strong> section inside the NexaChat app.</p>
+
+        <div class="footer">&copy; 2026 NexaChat Messenger. All Rights Reserved.</div>
+    </div>
+</body>
+</html>"""
+
+
 if __name__ == '__main__':
-    port = int(os.environ.get("PORT", 5000))
-    socketio.run(app, host='0.0.0.0', port=port, debug=False)
+    socketio.run(app, host='0.0.0.0', port=5000, debug=True)
