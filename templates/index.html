@@ -2469,7 +2469,7 @@ function startLockChatFlow(e) {
         <div class="sidebar-header">
             <div class="brand"><div class="avatar" id="myTopAvatar" style="width:34px; height:34px; font-size:14px;">P</div><span>NexaChat</span></div>
             <div class="header-btns" style="position:relative;">
-                <button class="call-circle-btn" id="mainDotsBtn" onclick="openFullSettingsPage()" title="Menu" style="width:36px; height:36px;">⋮</button>
+                <button class="call-circle-btn" id="mainDotsBtn" id="mainSidebarThreeDotBtn" onclick="toggleMainThreeDotMenu(event)" title="Menu" style="width:36px; height:36px;">⋮</button>
                 <div class="dropdown-menu" id="mainSidebarDropdown" style="top:42px; right:0; width:215px;">
                     <div class="dropdown-item" onclick="openProfileModal()">👤 Profile & Secret Lock</div>
                     <div class="dropdown-item" onclick="openModal('settingsModal')">🎨 Settings & Appearance</div>
@@ -2508,7 +2508,7 @@ function startLockChatFlow(e) {
                 <button class="call-circle-btn" id="menuDotsBtn" onclick="toggleChatDropdown(event)" title="More Options">⋮</button>
                 <div class="dropdown-menu" id="chatDropdown">
                     <div class="dropdown-item" onclick="focusChatSearch()">🔍 Search</div>
-                    <div class="dropdown-item" onclick="enableSelectMessagesMode()">☑️ Select messages</div>
+                    <div class="dropdown-item" onclick="nxEnableSelectMode(event)">☑️ Select messages</div>
                     <div class="dropdown-item" onclick="toggleMuteChat()">🔇 <span id="muteChatLabel">Mute notifications</span></div>
                     <div class="dropdown-item" onclick="openE2EEModal()">🛡️ Encryption & Security</div>
                     <div class="dropdown-item" onclick="openDisappearPopup()">⏳ Disappearing messages</div>
@@ -2556,7 +2556,7 @@ function startLockChatFlow(e) {
             <button class="tool-btn" onclick="toggleEmojiPanel()" title="Emojis, Stickers & Avatar">😊</button>
             <button class="tool-btn" id="attachBtn" onclick="toggleAttachMenu(event)" title="Attach Media, Files & More">📎</button>
             <input type="text" id="msgInput" placeholder="Type a message..." oninput="sendTypingSignal()" onkeypress="if(event.key==='Enter') handleSend()">
-            <button class="tool-btn record-btn" id="recordBtn" onclick="toggleRecording()" title="Voice Note">🎤</button>
+            <button class="tool-btn record-btn" id="recordBtn" onclick="nxStartVoiceRecording(event)" title="Voice Note">🎤</button>
             <button class="btn" style="width: auto;" onclick="handleSend()">Send</button>
         </div>
     </div>
@@ -7093,4 +7093,771 @@ Approve and link this device to your NexaChat account?")) {
 </script>
 
 </body>
+
+<style>
+/* V57 High-Priority Mobile Bottom Tabs */
+@media screen and (max-width: 850px) {
+    #appScreen:not(.chat-open) .sidebar { padding-bottom: 66px !important; }
+    #appScreen:not(.chat-open) .nav-tabs {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: auto !important;
+        height: 62px !important;
+        background: var(--sidebar-bg, #1e293b) !important;
+        border-top: 1.5px solid var(--border, #334155) !important;
+        border-bottom: none !important;
+        z-index: 9990 !important;
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: space-around !important;
+        align-items: center !important;
+    }
+    #appScreen:not(.chat-open) .nav-tab {
+        flex: 1 !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 11px !important;
+        gap: 3px !important;
+        border-bottom: none !important;
+        border-top: 3px solid transparent !important;
+    }
+    #appScreen:not(.chat-open) .nav-tab.active {
+        border-top: 3px solid #10b981 !important;
+        color: #10b981 !important;
+    }
+    #appScreen.chat-open .nav-tabs { display: none !important; }
+}
+
+/* V57 Unique NexaChat Floating Voice Capsule */
+#nexaVoiceCapsule {
+    display: none;
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92%;
+    max-width: 500px;
+    height: 62px;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    border: 2px solid #38bdf8;
+    border-radius: 34px;
+    padding: 0 14px;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 99999;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
+}
+.nx-eq-bar { width: 3px; height: 6px; background: linear-gradient(to top, #10b981, #38bdf8); border-radius: 3px; transition: height 0.1s; }
+.msg.nx-selected { outline: 2.5px solid #10b981 !important; background: rgba(16, 185, 129, 0.25) !important; }
+</style>
+
+<div id="nexaVoiceCapsule">
+    <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:11px; height:11px; border-radius:50%; background:#f43f5e; display:inline-block;"></span>
+        <span id="nxVoiceClock" style="font-family:monospace; font-size:15px; font-weight:bold; color:#ffffff;">0:00</span>
+    </div>
+    <div id="nxEqBars" style="display:flex; align-items:center; gap:3px; height:26px; flex:1; justify-content:center; margin:0 10px;"></div>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <button onclick="nxCancelVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(244,63,94,0.2); color:#fb7185; border:1px solid #f43f5e; font-size:16px; cursor:pointer;" title="Delete">🗑️</button>
+        <button id="nxPauseBtn" onclick="nxTogglePauseVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(234,179,8,0.2); color:#facc15; border:1px solid #eab308; font-size:15px; cursor:pointer;" title="Pause/Resume">⏸️</button>
+        <button onclick="nxFinishAndSendVoice()" style="width:44px; height:44px; border-radius:50%; background:#10b981; color:#052e16; border:none; font-size:18px; font-weight:bold; cursor:pointer;" title="Send">➤</button>
+    </div>
+</div>
+
+<script>
+(function() {
+    // 1. Add Mobile Bottom Nav Icons cleanly
+    var icons = ['💬', '👥', '🌐', '⭕', '📢'];
+    document.querySelectorAll('.nav-tabs .nav-tab').forEach(function(tab, i) {
+        if (!tab.querySelector('.nx-tab-ico') && icons[i]) {
+            var txt = tab.textContent.trim();
+            tab.innerHTML = '<span class="nx-tab-ico" style="font-size:17px; line-height:1;">' + icons[i] + '</span><span>' + txt + '</span>';
+        }
+    });
+
+    // 2. Build 22 EQ bars
+    var eq = document.getElementById('nxEqBars');
+    if (eq && eq.children.length === 0) {
+        for (var i = 0; i < 22; i++) {
+            var b = document.createElement('div');
+            b.className = 'nx-eq-bar';
+            eq.appendChild(b);
+        }
+    }
+
+    // 3. Unique NexaChat Voice Recorder
+    var rec = null, chunks = [], stream = null, tInt = null, wInt = null, secs = 0, paused = false, sendOk = false;
+
+    window.nxStartVoiceRecording = async function(e) {
+        if (e) e.stopPropagation();
+        if (typeof activeTargetId === 'undefined' || !activeTargetId) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert("Allow Microphone permission in Browser or Android App Settings!");
+            return;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            rec = new MediaRecorder(stream);
+            chunks = []; sendOk = false; paused = false; secs = 0;
+
+            rec.ondataavailable = function(ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            rec.onstop = async function() {
+                if (stream) { stream.getTracks().forEach(function(t) { t.stop(); }); stream = null; }
+                clearInterval(tInt); clearInterval(wInt);
+                document.getElementById('nexaVoiceCapsule').style.display = 'none';
+                if (!sendOk || chunks.length === 0) return;
+
+                var fd = new FormData();
+                fd.append('file', new Blob(chunks, { type: 'audio/webm' }), 'nexa_voice.webm');
+                var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
+                var d = await res.json();
+                if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+                    await saveAndEmitPrivateMessage({ sender: currentUser.phone, receiver: activeTargetId, type: 'voice', content: d.url });
+                } else if (activeMode === 'group') {
+                    socket.emit('group_message', { group_id: activeTargetId, sender: currentUser.phone, senderName: currentUser.name, type: 'voice', content: d.url });
+                }
+            };
+
+            rec.start();
+            document.getElementById('nxPauseBtn').innerText = '⏸️';
+            document.getElementById('nxVoiceClock').innerText = '0:00';
+            document.getElementById('nexaVoiceCapsule').style.display = 'flex';
+
+            clearInterval(tInt);
+            tInt = setInterval(function() {
+                if (!paused) {
+                    secs++;
+                    document.getElementById('nxVoiceClock').innerText = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+                }
+            }, 1000);
+
+            clearInterval(wInt);
+            wInt = setInterval(function() {
+                document.querySelectorAll('#nxEqBars .nx-eq-bar').forEach(function(el) {
+                    el.style.height = paused ? '5px' : ((Math.floor(Math.random() * 20) + 5) + 'px');
+                });
+            }, 110);
+        } catch (err) {
+            alert("Mic Error: " + err.message);
+        }
+    };
+
+    window.nxTogglePauseVoice = function() {
+        if (!rec) return;
+        if (!paused && rec.state === 'recording') {
+            rec.pause(); paused = true;
+            document.getElementById('nxPauseBtn').innerText = '▶️';
+        } else if (paused && rec.state === 'paused') {
+            rec.resume(); paused = false;
+            document.getElementById('nxPauseBtn').innerText = '⏸️';
+        }
+    };
+
+    window.nxCancelVoice = function() {
+        sendOk = false;
+        if (rec && rec.state !== 'inactive') rec.stop();
+        else document.getElementById('nexaVoiceCapsule').style.display = 'none';
+    };
+
+    window.nxFinishAndSendVoice = function() {
+        sendOk = true;
+        if (rec && rec.state !== 'inactive') rec.stop();
+        else document.getElementById('nexaVoiceCapsule').style.display = 'none';
+    };
+
+    // 4. 100% Working Select Messages Mode
+    var selActive = false;
+    window.nxEnableSelectMode = function(e) {
+        if (e) e.stopPropagation();
+        var dd = document.getElementById('chatDropdown');
+        if (dd) dd.style.display = 'none';
+        selActive = true;
+        var bar = document.getElementById('multiSelectBar');
+        if (bar) {
+            bar.style.display = 'flex';
+            document.getElementById('selectedCountText').innerText = '0 selected (Tap any message)';
+        }
+    };
+
+    window.exitSelectMessagesMode = function() {
+        selActive = false;
+        var bar = document.getElementById('multiSelectBar');
+        if (bar) bar.style.display = 'none';
+        document.querySelectorAll('#messagesBox .msg.nx-selected').forEach(function(m) { m.classList.remove('nx-selected'); });
+    };
+
+    window.deleteSelectedForMe = function() {
+        var items = document.querySelectorAll('#messagesBox .msg.nx-selected');
+        if (items.length === 0) return;
+        var hidden = JSON.parse(localStorage.getItem('pakconnect_hidden_msgs') || '[]');
+        items.forEach(function(m) {
+            var mid = parseInt((m.id || '').replace('msg-', ''));
+            if (mid) hidden.push(mid);
+            m.remove();
+        });
+        localStorage.setItem('pakconnect_hidden_msgs', JSON.stringify(hidden));
+        window.exitSelectMessagesMode();
+    };
+
+    document.addEventListener('click', function(ev) {
+        if (!selActive) return;
+        var bubble = ev.target.closest('#messagesBox .msg');
+        if (bubble) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            bubble.classList.toggle('nx-selected');
+            var count = document.querySelectorAll('#messagesBox .msg.nx-selected').length;
+            var txt = document.getElementById('selectedCountText');
+            if (txt) txt.innerText = count + ' selected';
+        }
+    }, true);
+})();
+</script>
+
+
+<script>
+// --- V58: WHATSAPP 0.5-SECOND LONG-PRESS TO SELECT & DELETE MESSAGES ---
+(function() {
+    var lpTimer = null;
+    var lpActive = false;
+
+    function startMultiSelectWithBubble(bubble) {
+        lpActive = true;
+        if ('vibrate' in navigator) navigator.vibrate(40);
+        if (typeof window.nxEnableSelectMode === 'function') {
+            window.nxEnableSelectMode();
+        } else {
+            var bar = document.getElementById('multiSelectBar');
+            if (bar) bar.style.display = 'flex';
+        }
+        bubble.classList.add('nx-selected');
+        var cnt = document.querySelectorAll('#messagesBox .msg.nx-selected').length;
+        var txt = document.getElementById('selectedCountText');
+        if (txt) txt.innerText = cnt + ' selected';
+    }
+
+    var box = document.getElementById('messagesBox');
+    if (box) {
+        // Touch Hold (Mobile Android/iPhone) - 0.5 Seconds (500ms)
+        box.addEventListener('touchstart', function(e) {
+            var bubble = e.target.closest('.msg');
+            if (!bubble) return;
+            clearTimeout(lpTimer);
+            lpTimer = setTimeout(function() {
+                startMultiSelectWithBubble(bubble);
+            }, 500);
+        }, { passive: true });
+
+        box.addEventListener('touchend', function() { clearTimeout(lpTimer); });
+        box.addEventListener('touchmove', function() { clearTimeout(lpTimer); });
+
+        // Mouse Hold (Computer/Laptop) - 0.5 Seconds (500ms)
+        box.addEventListener('mousedown', function(e) {
+            var bubble = e.target.closest('.msg');
+            if (!bubble) return;
+            clearTimeout(lpTimer);
+            lpTimer = setTimeout(function() {
+                startMultiSelectWithBubble(bubble);
+            }, 500);
+        });
+
+        box.addEventListener('mouseup', function() { clearTimeout(lpTimer); });
+        box.addEventListener('mouseleave', function() { clearTimeout(lpTimer); });
+    }
+})();
+</script>
+
+
+<script>
+// --- V59: COMPLETE WHATSAPP SETTINGS ENGINE ---
+window.saveWaSetting = function(key, val) {
+    localStorage.setItem('nexa_set_' + key, String(val));
+    if (key === 'app_lang') {
+        alert("Language preference saved!");
+    }
+};
+
+window.applyChatWallpaperPreset = function(preset) {
+    localStorage.setItem('nexa_set_wallpaper', preset);
+    var box = document.getElementById('messagesBox');
+    if (!box) return;
+    if (preset === 'emerald') box.style.background = 'linear-gradient(180deg, #064e3b 0%, #022c22 100%)';
+    else if (preset === 'ocean') box.style.background = 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)';
+    else if (preset === 'royal') box.style.background = 'linear-gradient(180deg, #3b0764 0%, #1e1b4b 100%)';
+    else box.style.background = '';
+};
+
+window.applyChatFontSize = function(sz) {
+    localStorage.setItem('nexa_set_fontsize', sz);
+    var box = document.getElementById('messagesBox');
+    if (box) box.style.fontSize = sz;
+};
+
+window.clearLocalAppCache = function() {
+    localStorage.removeItem('pakconnect_hidden_msgs');
+    alert("Temporary cache cleared! App storage optimized.");
+};
+
+window.migrateAccountNumber = function() {
+    var newNum = (document.getElementById('changeNewPhoneInput').value || '').trim();
+    if (!newNum) {
+        alert("Please enter your new phone number or Gmail!");
+        return;
+    }
+    if (typeof currentUser !== 'undefined' && currentUser) {
+        currentUser.phone = newNum;
+        if (typeof savePersistentUser === 'function') savePersistentUser(currentUser);
+        document.getElementById('setPhoneDisplay').value = newNum;
+        document.getElementById('settingsProfilePhone').innerText = newNum;
+        document.getElementById('changeNewPhoneInput').value = '';
+        alert("✅ Account migrated to " + newNum + "!");
+    }
+};
+
+window.deleteMyNexaAccount = function() {
+    if (confirm("Are you sure you want to permanently delete your NexaChat account from this device?")) {
+        localStorage.clear();
+        location.reload();
+    }
+};
+
+// Populate Blocked Contacts list whenever Privacy subpage opens
+var origOpenSubV59 = window.openSettingsSub;
+window.openSettingsSub = function(subId, title) {
+    if (typeof origOpenSubV59 === 'function') origOpenSubV59(subId, title);
+    if (subId === 'sub-privacy') {
+        var bBox = document.getElementById('blockedContactsListBox');
+        if (bBox && Array.isArray(savedContacts)) {
+            var blocked = savedContacts.filter(function(c) { return c.blocked == 1; });
+            if (blocked.length === 0) {
+                bBox.innerHTML = 'No blocked contacts.';
+            } else {
+                bBox.innerHTML = '';
+                blocked.forEach(function(bc) {
+                    var r = document.createElement('div');
+                    r.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #334155;';
+                    r.innerHTML = '<span>🚫 ' + bc.name + ' (' + bc.phone + ')</span><button class="small-btn" style="background:#10b981;" onclick="unblockFromSettings('' + bc.phone + '')">Unblock</button>';
+                    bBox.appendChild(r);
+                });
+            }
+        }
+    }
+};
+
+window.unblockFromSettings = async function(targetPhone) {
+    await fetch('/api/toggle_block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ owner: currentUser.phone, target: targetPhone })
+    });
+    if (typeof loadContacts === 'function') await loadContacts();
+    window.openSettingsSub('sub-privacy', 'Privacy');
+};
+
+// Apply saved wallpaper & font size on load
+setTimeout(function() {
+    var wp = localStorage.getItem('nexa_set_wallpaper');
+    if (wp) window.applyChatWallpaperPreset(wp);
+    var fs = localStorage.getItem('nexa_set_fontsize');
+    if (fs) window.applyChatFontSize(fs);
+}, 1000);
+</script>
+
+
+<div id="mainThreeDotDropdown" style="display:none; position:fixed; top:56px; left:150px; background:var(--sidebar-bg, #1e293b); border:1px solid var(--border, #334155); border-radius:14px; padding:6px 0; width:225px; box-shadow:0 12px 32px rgba(0,0,0,0.75); z-index:99999; flex-direction:column;">
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); openModal('addContactModal');">
+        <span>👤</span><span>New contact</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('groups', document.querySelectorAll('.nav-tab')[1]); if(typeof openGroupModal==='function') openGroupModal();">
+        <span>👥</span><span>New group</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('communities', document.querySelectorAll('.nav-tab')[2]); if(typeof openModal==='function') openModal('communityModal');">
+        <span>🌐</span><span>New community</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('channels', document.querySelectorAll('.nav-tab')[4]); if(typeof openModal==='function') openModal('channelModal');">
+        <span>📢</span><span>New channel</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); setChatFilter('fav', document.querySelectorAll('.chip-btn')[2]);">
+        <span>⭐</span><span>Starred / Favourites</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); if(typeof openLinkedDevicesHub==='function') openLinkedDevicesHub();">
+        <span>💻</span><span>Linked devices</span>
+    </div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); promptOpenLockedFromMenu();">
+        <span>🔒</span><span>Locked chats</span>
+    </div>
+    <div style="height:1px; background:rgba(255,255,255,0.12); margin:4px 0;"></div>
+    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); openFullSettingsPage();">
+        <span>⚙️</span><span>Settings</span>
+    </div>
+</div>
+
+<script>
+(function() {
+    // A. Main Sidebar 3-Dot WhatsApp Menu
+    window.toggleMainThreeDotMenu = function(e) {
+        if (e) e.stopPropagation();
+        var menu = document.getElementById('mainThreeDotDropdown');
+        var btn = document.getElementById('mainSidebarThreeDotBtn');
+        if (!menu) return;
+        if (menu.style.display === 'flex') {
+            menu.style.display = 'none';
+        } else {
+            if (btn) {
+                var rect = btn.getBoundingClientRect();
+                menu.style.top = (rect.bottom + 6) + 'px';
+                menu.style.left = Math.max(12, rect.right - 225) + 'px';
+            }
+            menu.style.display = 'flex';
+        }
+    };
+
+    window.closeMainThreeDotMenu = function() {
+        var menu = document.getElementById('mainThreeDotDropdown');
+        if (menu) menu.style.display = 'none';
+    };
+
+    window.promptOpenLockedFromMenu = function() {
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        var sb = document.getElementById('globalSearch');
+        if (!sec) {
+            alert("No locked chats yet! Open any chat > 3-dot > Lock chat to set a Secret Code.");
+            return;
+        }
+        if (sb) {
+            sb.value = sec;
+            if (typeof filterSearch === 'function') filterSearch();
+            sb.focus();
+        }
+    };
+
+    document.addEventListener('click', function(e) {
+        var menu = document.getElementById('mainThreeDotDropdown');
+        if (menu && menu.style.display === 'flex' && !menu.contains(e.target) && e.target.id !== 'mainSidebarThreeDotBtn') {
+            menu.style.display = 'none';
+        }
+    });
+
+    // B. Lock NexaChat Brand App Logo so User Profile DP NEVER overwrites the NexaChat App Logo!
+    var officialNexaLogo = '/static/logo.png?v=99';
+    setInterval(function() {
+        // 1. Keep Top-Left App Brand Logo locked to official NexaChat logo
+        var brandImg = document.getElementById('nexaHeaderLogoImg');
+        if (brandImg && brandImg.getAttribute('src') !== officialNexaLogo) {
+            brandImg.src = officialNexaLogo;
+        }
+        // 2. Keep Browser Tab Favicon locked to official NexaChat logo
+        var fav = document.querySelector('link[rel="icon"]');
+        if (fav && fav.getAttribute('href') !== officialNexaLogo) {
+            fav.href = officialNexaLogo;
+        }
+        // 3. Only update User's Personal Profile Avatars with currentUser.dp
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.dp) {
+            var myAv = document.getElementById('myTopAvatar');
+            if (myAv && (!myAv.querySelector('img') || myAv.querySelector('img').getAttribute('src') !== currentUser.dp)) {
+                myAv.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+            }
+            var setAv = document.getElementById('settingsProfileAvatar');
+            if (setAv && (!setAv.querySelector('img') || setAv.querySelector('img').getAttribute('src') !== currentUser.dp)) {
+                setAv.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+            }
+        }
+    }, 800);
+})();
+</script>
+
+
+<script>
+(function() {
+    // Capture click on top-left sidebar ⋮ button BEFORE any old inline handler can open Settings directly
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('.sidebar-header button');
+        if (btn && btn.textContent.trim() === '⋮') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (typeof window.toggleMainThreeDotMenu === 'function') {
+                window.toggleMainThreeDotMenu(e);
+            }
+        }
+    }, true);
+
+    // Override saveProfileSettings so saving Profile/DP/PIN keeps you right inside Settings!
+    var origSaveProf = window.saveProfileSettings;
+    window.saveProfileSettings = async function() {
+        var fd = new FormData();
+        fd.append('phone', currentUser.phone);
+        fd.append('name', document.getElementById('setName').value.trim() || currentUser.name);
+        fd.append('bio', document.getElementById('setBio').value.trim());
+        fd.append('pin', document.getElementById('setPin').value.trim());
+        var f = document.getElementById('setDpFile').files[0];
+        if (f) fd.append('dp', f);
+
+        var res = await fetch('/api/update_profile', { method: 'POST', body: fd });
+        var d = await res.json();
+        if (d.status === 'success') {
+            currentUser.name = d.name;
+            currentUser.bio = d.bio;
+            currentUser.pin = d.pin;
+            currentUser.dp = d.dp;
+            if (typeof savePersistentUser === 'function') savePersistentUser(currentUser);
+
+            // Update profile preview inside Settings & User Avatar ONLY (never touches NexaChat App Logo!)
+            var spName = document.getElementById('settingsProfileName');
+            var spBio = document.getElementById('settingsProfileBio');
+            if (spName) spName.innerText = d.name;
+            if (spBio) spBio.innerText = d.bio || 'Hey there! I am using NexaChat.';
+            if (d.dp) {
+                var spAv = document.getElementById('settingsProfileAvatar');
+                if (spAv) spAv.innerHTML = '<img src="' + d.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+                var topAv = document.getElementById('myTopAvatar');
+                if (topAv) topAv.innerHTML = '<img src="' + d.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+            }
+            alert("✅ Profile & Settings Saved!");
+        }
+    };
+})();
+</script>
+
+
+<div id="truePrivateLockModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); z-index:100020; justify-content:center; align-items:center;">
+    <div style="background:#1e293b; border:1.5px solid #38bdf8; border-radius:18px; padding:24px; width:90%; max-width:350px; text-align:center; color:#f8fafc; box-shadow:0 15px 40px rgba(0,0,0,0.85);">
+        <div style="font-size:40px; margin-bottom:6px;">🔐</div>
+        <h3 style="margin:0 0 6px 0;">Locked Chats</h3>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:14px;">Enter your Secret Code privately to view locked chats</p>
+        <input type="password" id="privateSecretEntryInput" placeholder="Enter Secret Code (Hidden)" style="width:100%; padding:11px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:white; text-align:center; font-size:16px; letter-spacing:3px; margin-bottom:12px;" onkeypress="if(event.key==='Enter') unlockPrivateFolderNow()">
+        <div style="display:flex; gap:10px;">
+            <button onclick="unlockPrivateFolderNow()" style="flex:1; background:#10b981; color:#052e16; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Unlock</button>
+            <button onclick="closePrivateLockModal()" style="flex:1; background:#475569; color:white; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V62: TRUE PRIVATE LOCKED CHATS (NEVER AUTO-FILLS SECRET CODE IN SEARCH BAR) ---
+(function() {
+    window.lockedFolderUnlocked = false;
+
+    // 1. Clicking "🔒 Locked chats" in 3-dot menu NEVER types your secret code into Search Bar!
+    window.promptOpenLockedFromMenu = function() {
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        if (!sec) {
+            alert("No locked chats yet! Open any chat > 3-dot > Lock chat to set a Secret Code.");
+            return;
+        }
+        var inp = document.getElementById('privateSecretEntryInput');
+        if (inp) inp.value = '';
+        var mod = document.getElementById('truePrivateLockModal');
+        if (mod) {
+            mod.style.display = 'flex';
+            setTimeout(function() { if (inp) inp.focus(); }, 50);
+        }
+    };
+
+    window.closePrivateLockModal = function() {
+        var mod = document.getElementById('truePrivateLockModal');
+        if (mod) mod.style.display = 'none';
+    };
+
+    window.unlockPrivateFolderNow = function() {
+        var entered = (document.getElementById('privateSecretEntryInput').value || '').trim();
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        if (entered === sec && sec !== '') {
+            window.lockedFolderUnlocked = true;
+            window.closePrivateLockModal();
+            // Render ONLY locked chats cleanly without exposing the secret code in Search Bar!
+            var list = document.getElementById('contactList');
+            if (list && Array.isArray(savedContacts)) {
+                list.innerHTML = '<div style="padding:8px 14px; background:rgba(16,185,129,0.15); color:#34d399; font-size:12px; font-weight:bold; display:flex; justify-content:space-between; align-items:center;"><span>🔐 Locked Chats (Private Mode)</span><button onclick="relockPrivateFolder()" style="background:#ef4444; color:white; border:none; padding:4px 10px; border-radius:8px; font-size:11px; cursor:pointer;">🔒 Lock & Exit</button></div>';
+                var lockedList = savedContacts.filter(function(c) { return c.locked == 1; });
+                if (lockedList.length === 0) {
+                    list.innerHTML += '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No locked chats found.</div>';
+                } else {
+                    lockedList.forEach(function(c) {
+                        var div = document.createElement('div');
+                        div.className = 'contact-item';
+                        var avHtml = c.dp ? '<img src="' + c.dp + '">' : (c.name || 'U')[0].toUpperCase();
+                        div.innerHTML = '<div class="contact-left"><div class="avatar">' + avHtml + '</div><div><strong>' + c.name + ' 🔒</strong><div style="font-size:12px; color:#94a3b8;">Tap to open private chat</div></div></div>';
+                        div.onclick = function() {
+                            if (typeof selectChat === 'function') selectChat(c);
+                        };
+                        list.appendChild(div);
+                    });
+                }
+            }
+        } else {
+            alert("❌ Incorrect Secret Code!");
+        }
+    };
+
+    window.relockPrivateFolder = function() {
+        window.lockedFolderUnlocked = false;
+        if (typeof closeCurrentChatView === 'function') closeCurrentChatView();
+        if (typeof renderContacts === 'function') renderContacts(savedContacts);
+    };
+
+    // 2. Auto-relock whenever user switches to any normal tab (Chats, Groups, Status, etc.)
+    var origSwitchTabV62 = window.switchTab;
+    window.switchTab = function(tab, el) {
+        if (window.lockedFolderUnlocked) {
+            window.lockedFolderUnlocked = false;
+            if (typeof renderContacts === 'function') renderContacts(savedContacts);
+        }
+        if (typeof origSwitchTabV62 === 'function') origSwitchTabV62(tab, el);
+    };
+})();
+</script>
+
+
+<!-- Full-Screen Status Viewer Modal -->
+<div id="statusViewerModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#000000; z-index:100050; flex-direction:column; justify-content:space-between; padding:20px; color:white;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:10px;">
+        <div>
+            <strong id="svAuthorName" style="font-size:16px;">User</strong>
+            <div id="svTimeText" style="font-size:11px; color:#94a3b8;">Just now</div>
+        </div>
+        <button onclick="document.getElementById('statusViewerModal').style.display='none'" style="background:rgba(255,255,255,0.15); color:white; border:none; width:36px; height:36px; border-radius:50%; font-size:18px; cursor:pointer;">✕</button>
+    </div>
+    <div id="svMediaContent" style="flex:1; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; font-size:22px; overflow:auto;"></div>
+    <div style="display:flex; gap:8px; max-width:500px; width:100%; margin:0 auto;">
+        <input type="text" id="svReplyInput" placeholder="Reply to this status..." style="flex:1; padding:11px 14px; border-radius:24px; border:1px solid #334155; background:#1e293b; color:white; margin:0;">
+        <button onclick="sendStatusQuickReply()" style="background:#10b981; color:#052e16; border:none; padding:0 18px; border-radius:24px; font-weight:bold; cursor:pointer;">Send</button>
+    </div>
+</div>
+
+<script>
+// --- V63: 100% WORKING STATUS, CHANNELS, COMMUNITIES & GROUPS ---
+(function() {
+    var activeStatusAuthorPhone = null;
+    var activeStatusCaption = '';
+
+    // 1. STATUS TAB: Load & View Status Updates
+    window.loadStatuses = async function() {
+        var box = document.getElementById('statusList');
+        if (!box) return;
+        box.innerHTML = '<div style="padding:12px; color:#94a3b8; font-size:13px;">Loading status updates...</div>';
+        try {
+            var res = await fetch('/api/statuses');
+            var data = await res.json();
+            var list = data.statuses || [];
+            box.innerHTML = '';
+            if (list.length === 0) {
+                box.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No status updates yet. Tap "+ Post Status" above!</div>';
+                return;
+            }
+            list.forEach(function(st) {
+                var row = document.createElement('div');
+                row.className = 'contact-item';
+                row.innerHTML = '<div class="contact-left"><div class="avatar" style="border:2.5px solid #10b981;">⭕</div><div><strong>' + (st.user_name || st.phone) + '</strong><div style="font-size:12px; color:#94a3b8;">' + (st.caption || 'Media Status') + ' • ' + (st.created_at || '') + '</div></div></div>';
+                row.onclick = function() {
+                    activeStatusAuthorPhone = st.phone;
+                    activeStatusCaption = st.caption || 'Status';
+                    document.getElementById('svAuthorName').innerText = st.user_name || st.phone;
+                    document.getElementById('svTimeText').innerText = st.created_at || 'Recent';
+                    var mediaBox = document.getElementById('svMediaContent');
+                    if (st.media_url && st.media_type === 'video') {
+                        mediaBox.innerHTML = '<video controls autoplay src="' + st.media_url + '" style="max-width:100%; max-height:70vh; border-radius:14px;"></video>';
+                    } else if (st.media_url) {
+                        mediaBox.innerHTML = '<img src="' + st.media_url + '" style="max-width:100%; max-height:70vh; border-radius:14px;">';
+                    } else {
+                        mediaBox.innerHTML = '<div style="background:linear-gradient(135deg,#1d4ed8,#059669); padding:32px; border-radius:20px; max-width:420px; width:100%; font-weight:bold;">' + (st.caption || '') + '</div>';
+                    }
+                    document.getElementById('statusViewerModal').style.display = 'flex';
+                };
+                box.appendChild(row);
+            });
+        } catch (e) {
+            box.innerHTML = '<div style="padding:14px; color:#f87171;">Could not load statuses.</div>';
+        }
+    };
+
+    window.sendStatusQuickReply = async function() {
+        var inp = document.getElementById('svReplyInput');
+        var txt = (inp.value || '').trim();
+        if (!txt || !activeStatusAuthorPhone || typeof currentUser === 'undefined') return;
+        inp.value = '';
+        document.getElementById('statusViewerModal').style.display = 'none';
+        if (typeof saveAndEmitPrivateMessage === 'function') {
+            await saveAndEmitPrivateMessage({
+                sender: currentUser.phone,
+                receiver: activeStatusAuthorPhone,
+                type: 'text',
+                content: '⭕ Status Reply: ' + txt,
+                replyTo: activeStatusCaption
+            });
+        }
+    };
+
+    // 2. CHANNELS TAB: Load, Create, Follow & Open Channel Feed
+    window.loadChannels = async function() {
+        var box = document.getElementById('channelsList');
+        if (!box) return;
+        box.innerHTML = '<div style="padding:12px; color:#94a3b8; font-size:13px;">Loading channels...</div>';
+        try {
+            var res = await fetch('/api/channels');
+            var data = await res.json();
+            var list = data.channels || [];
+            box.innerHTML = '';
+            if (list.length === 0) {
+                box.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No channels yet. Create your first public channel!</div>';
+                return;
+            }
+            list.forEach(function(ch) {
+                var row = document.createElement('div');
+                row.className = 'contact-item';
+                row.innerHTML = '<div class="contact-left"><div class="avatar" style="background:#0284c7;">📢</div><div><strong>' + ch.name + '</strong><div style="font-size:12px; color:#94a3b8;">' + (ch.description || 'Public Channel') + '</div></div></div><span style="font-size:11px; background:#10b981; color:#052e16; padding:3px 8px; border-radius:10px; font-weight:bold;">Open</span>';
+                row.onclick = function() {
+                    if (typeof openChannelView === 'function') {
+                        openChannelView(ch);
+                    }
+                };
+                box.appendChild(row);
+            });
+        } catch (e) {}
+    };
+
+    // 3. COMMUNITIES TAB: Load, Create & Open Community Hub
+    window.loadCommunities = async function() {
+        var box = document.getElementById('communitiesList');
+        if (!box) return;
+        box.innerHTML = '<div style="padding:12px; color:#94a3b8; font-size:13px;">Loading communities...</div>';
+        try {
+            var res = await fetch('/api/communities');
+            var data = await res.json();
+            var list = data.communities || [];
+            box.innerHTML = '';
+            if (list.length === 0) {
+                box.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No communities yet. Tap "+ New Community" to unite your groups!</div>';
+                return;
+            }
+            list.forEach(function(cm) {
+                var row = document.createElement('div');
+                row.className = 'contact-item';
+                row.innerHTML = '<div class="contact-left"><div class="avatar" style="background:#7c3aed;">🌐</div><div><strong>' + cm.name + '</strong><div style="font-size:12px; color:#94a3b8;">' + (cm.description || 'Community Announcements') + '</div></div></div>';
+                row.onclick = function() {
+                    if (typeof openCommunityView === 'function') {
+                        openCommunityView(cm);
+                    }
+                };
+                box.appendChild(row);
+            });
+        } catch (e) {}
+    };
+
+    // Ensure switching tabs always loads fresh data immediately
+    var origSwitchV63 = window.switchTab;
+    window.switchTab = function(tabName, btnEl) {
+        if (typeof origSwitchV63 === 'function') origSwitchV63(tabName, btnEl);
+        if (tabName === 'status') window.loadStatuses();
+        else if (tabName === 'channels') window.loadChannels();
+        else if (tabName === 'communities') window.loadCommunities();
+        else if (tabName === 'groups' && typeof loadGroups === 'function') loadGroups();
+    };
+})();
+</script>
+
 </html>

@@ -1,7 +1,4 @@
-flask
-flask-socketio
-gunicorn
-gevent>=24.10.1
-gevent-websocket
-packaging
-setuptools
+flask>=3.0.0
+flask-socketio>=5.3.6
+gunicorn>=21.2.0
+simple-websocket>=1.0.0
