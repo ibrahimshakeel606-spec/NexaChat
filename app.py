@@ -996,7 +996,27 @@ def poll_call_signals_http():
     phone = norm_id(request.json.get('phone', '')) if 'norm_id' in globals() else request.json.get('phone', '').strip()
     items = CALL_SIGNALS_QUEUE.pop(phone, [])
     return jsonify({"signals": items})
+@app.route('/manifest.json')
+def manifest():
+    return jsonify({
+        "name": "NexaChat",
+        "short_name": "NexaChat",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#0b141a",
+        "theme_color": "#00a884",
+        "icons": [
+            {
+                "src": "/static/icon.png",
+                "sizes": "512x512",
+                "type": "image/png"
+            }
+        ]
+    })
 
+@app.route('/sw.js')
+def service_worker():
+    return "self.addEventListener('fetch', function(e) {});", 200, {'Content-Type': 'application/javascript'}
 
 if __name__ == '__main__':
     socketio.run(app, host='0.0.0.0', port=5000, debug=True)
