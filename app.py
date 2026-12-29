@@ -828,5 +828,175 @@ def request_link_by_phone():
     return jsonify({"status": "sent", "code": code})
 
 
+
+# --- WORKING HELP & FEEDBACK DATABASE INBOX ---
+@app.route('/api/feedback/submit', methods=['POST'])
+def submit_user_feedback():
+    data = request.json
+    sender_name = data.get('name', 'User')
+    sender_phone = data.get('phone', '')
+    msg_text = data.get('message', '').strip()
+    if not msg_text:
+        return jsonify({"status": "error", "message": "Empty feedback"})
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS user_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_name TEXT,
+        sender_phone TEXT,
+        message TEXT,
+        created_at TEXT
+    )""")
+    c.execute("INSERT INTO user_feedback (sender_name, sender_phone, message, created_at) VALUES (?, ?, ?, ?)",
+              (sender_name, sender_phone, msg_text, datetime.now().strftime("%d %b %Y, %I:%M %p")))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "success"})
+
+@app.route('/api/feedback/list', methods=['GET'])
+def list_user_feedback():
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS user_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_name TEXT,
+        sender_phone TEXT,
+        message TEXT,
+        created_at TEXT
+    )""")
+    c.execute("SELECT id, sender_name, sender_phone, message, created_at FROM user_feedback ORDER BY id DESC LIMIT 50")
+    rows = [{"id": r[0], "name": r[1], "phone": r[2], "message": r[3], "time": r[4]} for r in c.fetchall()]
+    conn.close()
+    return jsonify({"feedbacks": rows})
+
+
+
+@app.route('/admin-feedback')
+def admin_feedback_viewer():
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS user_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_name TEXT,
+        sender_phone TEXT,
+        message TEXT,
+        created_at TEXT
+    )""")
+    c.execute("SELECT id, sender_name, sender_phone, message, created_at FROM user_feedback ORDER BY id DESC")
+    rows = c.fetchall()
+    conn.close()
+    items_html = "".join([
+        f"<div style='background:#1e293b;padding:14px;border-radius:12px;margin-bottom:10px;border:1px solid #334155;'>"
+        f"<strong style='color:#38bdf8;'>👤 {r[1]} ({r[2]})</strong> <span style='color:#94a3b8;font-size:12px;'>• {r[4]}</span>"
+        f"<p style='margin:8px 0 0 0;color:#f8fafc;'>{r[3]}</p></div>"
+        for r in rows
+    ]) or "<p style='color:#94a3b8;'>No feedback received yet.</p>"
+    return f"<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>NexaChat Admin Feedback</title></head><body style='background:#0f172a;color:white;font-family:sans-serif;padding:24px;max-width:700px;margin:auto;'><h2>📬 NexaChat User Feedback Inbox</h2>{items_html}</body></html>"
+
+
+
+@app.route('/api/profile/save_dp_b64', methods=['POST'])
+def save_profile_dp_b64():
+    data = request.json
+    phone = norm_id(data.get('phone', '')) if 'norm_id' in globals() else data.get('phone', '').strip()
+    name = data.get('name', '').strip()
+    bio = data.get('bio', '').strip()
+    pin = data.get('pin', '').strip()
+    dp_data = data.get('dp_data', '')
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    if dp_data:
+        c.execute("UPDATE users SET name=?, bio=?, pin=?, dp=? WHERE phone=?", (name, bio, pin, dp_data, phone))
+    else:
+        c.execute("UPDATE users SET name=?, bio=?, pin=? WHERE phone=?", (name, bio, pin, phone))
+    c.execute("SELECT name, phone, bio, dp, pin FROM users WHERE phone=?", (phone,))
+    row = c.fetchone()
+    conn.commit()
+    conn.close()
+    if row:
+        return jsonify({"status": "success", "name": row[0], "phone": row[1], "bio": row[2], "dp": row[3], "pin": row[4]})
+    return jsonify({"status": "error"})
+
+
+
+# --- V70: NEXACHAT OFFICIAL VERIFIED UPDATES CHANNEL & BROADCAST ---
+ADMIN_BROADCAST_PIN = "7860"
+
+def ensure_official_channel():
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS official_announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT,
+        message TEXT,
+        update_link TEXT,
+        created_at TEXT
+    )""")
+    c.execute("SELECT COUNT(*) FROM official_announcements")
+    if c.fetchone()[0] == 0:
+        c.execute("INSERT INTO official_announcements (title, message, update_link, created_at) VALUES (?, ?, ?, ?)",
+                  ("Welcome to NexaChat Official ✅", "Official announcements, new features, and app updates from the NexaChat Team will appear here!", "", datetime.now().strftime("%d %b %Y, %I:%M %p")))
+    conn.commit()
+    conn.close()
+
+@app.route('/api/official_updates/list', methods=['GET'])
+def list_official_updates():
+    ensure_official_channel()
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT id, title, message, update_link, created_at FROM official_announcements ORDER BY id DESC LIMIT 30")
+    rows = [{"id": r[0], "title": r[1], "message": r[2], "link": r[3], "time": r[4]} for r in c.fetchall()]
+    conn.close()
+    return jsonify({"updates": rows})
+
+@app.route('/api/official_updates/publish', methods=['POST'])
+def publish_official_update():
+    ensure_official_channel()
+    data = request.json
+    pin = str(data.get('admin_pin', '')).strip()
+    if pin != ADMIN_BROADCAST_PIN:
+        return jsonify({"status": "error", "message": "Invalid Admin Broadcast PIN!"})
+    title = data.get('title', 'New App Update 🚀').strip()
+    msg = data.get('message', '').strip()
+    link = data.get('link', '').strip()
+    if not msg:
+        return jsonify({"status": "error", "message": "Message cannot be empty!"})
+    ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("INSERT INTO official_announcements (title, message, update_link, created_at) VALUES (?, ?, ?, ?)",
+              (title, msg, link, ts))
+    new_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    socketio.emit('nexa_official_broadcast', {"id": new_id, "title": title, "message": msg, "link": link, "time": ts})
+    return jsonify({"status": "success"})
+
+
+
+# --- V74: HYBRID HTTP + SOCKET WEBRTC CALL SIGNALING (100% WORKING ACROSS MOBILES) ---
+CALL_SIGNALS_QUEUE = {}
+
+@app.route('/api/call_signal/send', methods=['POST'])
+def send_call_signal_http():
+    data = request.json
+    to_phone = norm_id(data.get('to', '')) if 'norm_id' in globals() else data.get('to', '').strip()
+    if not to_phone:
+        return jsonify({"status": "error"})
+    CALL_SIGNALS_QUEUE.setdefault(to_phone, []).append(data)
+    # Keep queue trimmed to last 20 signals per user
+    CALL_SIGNALS_QUEUE[to_phone] = CALL_SIGNALS_QUEUE[to_phone][-20:]
+    event_name = data.get('event', '')
+    if event_name:
+        socketio.emit(event_name, data, room=to_phone)
+    return jsonify({"status": "ok"})
+
+@app.route('/api/call_signal/poll', methods=['POST'])
+def poll_call_signals_http():
+    phone = norm_id(request.json.get('phone', '')) if 'norm_id' in globals() else request.json.get('phone', '').strip()
+    items = CALL_SIGNALS_QUEUE.pop(phone, [])
+    return jsonify({"signals": items})
+
+
 if __name__ == '__main__':
     socketio.run(app, host='0.0.0.0', port=5000, debug=True)

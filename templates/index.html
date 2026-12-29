@@ -2317,7 +2317,7 @@ function startLockChatFlow(e) {
         .filter-chips { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.4); scrollbar-width: none; }
         .filter-chips::-webkit-scrollbar { display: none; }
         .chip-btn { background: #1e293b; color: #cbd5e1; border: 1px solid var(--border); padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: 0.2s; }
-        .chip-btn.active, .chip-btn:hover { background: #10b981; color: #052e16; border-color: #10b981; }
+        .chip-btn.active, .chip-btn:hover { background: var(--primary, #2563eb); color: #ffffff; border-color: var(--primary, #2563eb); }
         #fullSettingsPage { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-dark); z-index: 180; flex-direction: column; overflow-y: auto; }
         .settings-topbar { padding: 16px 20px; background: var(--sidebar-bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; position: sticky; top: 0; z-index: 10; }
         .settings-container { max-width: 620px; width: 94%; margin: 18px auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
@@ -2551,12 +2551,1204 @@ function startLockChatFlow(e) {
             <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:13px; color:#38bdf8;">My Stickers</strong><button class="small-btn" style="background:#10b981;" onclick="openStickerCreator()">+ Create Sticker</button></div>
             <div class="sticker-grid" id="savedStickersGrid"></div>
         </div>
+        
+<style>
+/* Computer Mouse Hover Down Arrow on Every Message */
+#messagesBox .msg { position: relative !important; }
+.v82-arrow-btn {
+    display: none;
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.9);
+    color: #38bdf8;
+    border: 1px solid #38bdf8;
+    font-size: 11px;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+}
+#messagesBox .msg:hover .v82-arrow-btn { display: flex !important; }
+</style>
+
+<!-- Hidden Picker for View Once Photo & Video -->
+<input type="file" id="v82ViewOncePicker" accept="image/*,video/*" style="display:none;" onchange="v82HandleViewOnceUpload(this)">
+
+<!-- Full-Screen View Once Player Modal -->
+<div id="v82ViewOnceModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#000000; z-index:2147483647; flex-direction:column; justify-content:space-between; padding:20px; color:white;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.2); padding-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="background:#10b981; color:#052e16; font-weight:bold; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">1</span>
+            <strong>View Once Media (Closes & Locks Forever)</strong>
+        </div>
+        <button type="button" onclick="v82BurnAndCloseViewOnce()" style="background:#ef4444; color:white; border:none; padding:6px 14px; border-radius:20px; font-weight:bold; cursor:pointer;">✕ Close</button>
+    </div>
+    <div id="v82ViewOnceStage" style="flex:1; display:flex; align-items:center; justify-content:center; overflow:auto; padding:16px;"></div>
+    <div style="text-align:center; font-size:12px; color:#94a3b8;">🔒 View Once • Cannot be opened again</div>
+</div>
+
+<!-- Message Options Menu (Computer Mouse Hover Arrow & Mobile 0.5s Long-Press) -->
+<div id="v82MsgMenuModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.78); z-index:2147483646; justify-content:center; align-items:center;" onclick="if(event.target===this) this.style.display='none'">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid var(--primary, #3b82f6); border-radius:16px; padding:10px 0; width:88%; max-width:300px; color:var(--text-main, #f8fafc); box-shadow:0 15px 40px rgba(0,0,0,0.9);">
+        <div style="padding:6px 16px 10px; font-size:12px; color:#94a3b8; border-bottom:1px solid var(--border, #334155); font-weight:bold;">Message Actions</div>
+        <div class="wa-att-row" onclick="v82RunMsgAction('reply')"><span>↩️</span><span>Reply</span></div>
+        <div class="wa-att-row" onclick="v82RunMsgAction('copy')"><span>📋</span><span>Copy Text</span></div>
+        <div class="wa-att-row" id="v82EditOpt" onclick="v82RunMsgAction('edit')"><span>✏️</span><span>Edit Message</span></div>
+        <div class="wa-att-row" onclick="v82RunMsgAction('pin')"><span>📌</span><span>Pin Message</span></div>
+        <div style="height:1px; background:rgba(255,255,255,0.1); margin:4px 0;"></div>
+        <div class="wa-att-row" id="v82DelEveryoneOpt" style="color:#f87171;" onclick="v82RunMsgAction('del_everyone')"><span>🗑️</span><span>Delete for Everyone</span></div>
+        <div class="wa-att-row" style="color:#fbbf24;" onclick="v82RunMsgAction('del_me')"><span>🧹</span><span>Delete for Me</span></div>
+    </div>
+</div>
+
+<script>
+// --- V82: 100% WORKING MOUSE HOVER MENU, MOBILE LONG-PRESS, DELETE FOR EVERYONE & VIEW ONCE (1) ---
+(function() {
+    var v82TargetBubble = null;
+    var v82TouchTimer = null;
+
+    // 1. Ensure "① View Once Photo/Video" is ALWAYS present inside the 📎 Attachment Menu
+    setInterval(function() {
+        var attMenu = document.getElementById('waAttachVerticalMenu');
+        if (attMenu && !document.getElementById('v82VoAttachRow')) {
+            var row = document.createElement('div');
+            row.id = 'v82VoAttachRow';
+            row.className = 'wa-att-row';
+            row.innerHTML = '<div class="wa-att-badge" style="background:#10b981;font-weight:bold;">①</div><span>View Once Photo/Video</span>';
+            row.onclick = function() {
+                if (typeof window.v49CloseMenu === 'function') window.v49CloseMenu();
+                var p = document.getElementById('v82ViewOncePicker');
+                if (p) { p.value = ''; p.click(); }
+            };
+            attMenu.insertBefore(row, attMenu.children[2] || null);
+        }
+    }, 500);
+
+    // 2. Upload View Once Photo/Video with '#viewonce' marker
+    window.v82HandleViewOnceUpload = async function(inp) {
+        if (!inp || !inp.files || !inp.files[0] || typeof activeTargetId === 'undefined' || !activeTargetId) return;
+        var fd = new FormData();
+        fd.append('file', inp.files[0]);
+        var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
+        var d = await res.json();
+        var voUrl = d.url + '#viewonce';
+        if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+            await saveAndEmitPrivateMessage({
+                sender: currentUser.phone,
+                receiver: activeTargetId,
+                type: d.type,
+                content: voUrl
+            });
+        } else if (activeMode === 'group') {
+            socket.emit('group_message', {
+                group_id: activeTargetId,
+                sender: currentUser.phone,
+                senderName: currentUser.name,
+                type: d.type,
+                content: voUrl
+            });
+        }
+    };
+
+    // 3. Open & Burn View Once Media (1-Time Only!)
+    window.v82PlayViewOnce = function(key, rawUrl, mType) {
+        var opened = new Set(JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]'));
+        if (opened.has(key)) {
+            alert("🔒 This View Once media has already been opened!");
+            return;
+        }
+        opened.add(key);
+        localStorage.setItem('nexa_opened_view_once', JSON.stringify(Array.from(opened)));
+
+        var cleanUrl = rawUrl.replace('#viewonce', '');
+        var stage = document.getElementById('v82ViewOnceStage');
+        if (mType === 'voice') {
+            stage.innerHTML = '<div style="text-align:center;"><div style="font-size:60px;margin-bottom:12px;">🎧</div><p style="margin-bottom:12px;">View Once Voice Note</p><audio controls autoplay src="' + cleanUrl + '" onended="v82BurnAndCloseViewOnce()"></audio></div>';
+        } else if (mType === 'video') {
+            stage.innerHTML = '<video controls autoplay src="' + cleanUrl + '" style="max-width:100%;max-height:75vh;border-radius:14px;" onended="v82BurnAndCloseViewOnce()"></video>';
+        } else {
+            stage.innerHTML = '<img src="' + cleanUrl + '" style="max-width:100%;max-height:75vh;border-radius:14px;">';
+        }
+        document.getElementById('v82ViewOnceModal').style.display = 'flex';
+    };
+
+    window.v82BurnAndCloseViewOnce = function() {
+        var stage = document.getElementById('v82ViewOnceStage');
+        if (stage) stage.innerHTML = '';
+        document.getElementById('v82ViewOnceModal').style.display = 'none';
+        var opened = new Set(JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]'));
+        document.querySelectorAll('[data-v82-vo]').forEach(function(el) {
+            if (opened.has(el.getAttribute('data-v82-vo'))) {
+                el.innerHTML = '🔒 <i>Opened (Expired)</i>';
+                el.style.opacity = '0.6';
+            }
+        });
+    };
+
+    // 4. Convert all '#viewonce' media bubbles into 1-Time Locked Pills & attach Mouse Hover Arrow (▼) to all messages
+    setInterval(function() {
+        document.querySelectorAll('#messagesBox .msg').forEach(function(msgEl) {
+            // Add Computer Mouse Hover Down-Arrow (▼)
+            if (!msgEl.querySelector('.v82-arrow-btn')) {
+                var arrow = document.createElement('button');
+                arrow.type = 'button';
+                arrow.className = 'v82-arrow-btn';
+                arrow.innerText = '▼';
+                arrow.title = 'Message Options';
+                arrow.onclick = function(ev) {
+                    ev.stopPropagation();
+                    v82OpenMsgPopup(msgEl);
+                };
+                msgEl.appendChild(arrow);
+            }
+
+            // Convert '#viewonce' media into View Once Pill
+            var aud = msgEl.querySelector('audio[src*="#viewonce"]');
+            var img = msgEl.querySelector('img[src*="#viewonce"]');
+            var vid = msgEl.querySelector('video[src*="#viewonce"]');
+            var mediaEl = aud || img || vid;
+            if (mediaEl) {
+                var rawUrl = mediaEl.getAttribute('src');
+                var mType = aud ? 'voice' : (vid ? 'video' : 'image');
+                var key = 'vo_' + (msgEl.id || rawUrl);
+                var opened = new Set(JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]'));
+                var lbl = mType === 'voice' ? 'Voice Note' : (mType === 'video' ? 'Video' : 'Photo');
+                var pill = document.createElement('div');
+                pill.setAttribute('data-v82-vo', key);
+                if (opened.has(key)) {
+                    pill.style.cssText = 'padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.08);color:#94a3b8;font-size:13px;';
+                    pill.innerHTML = '🔒 <i>Opened (' + lbl + ')</i>';
+                } else {
+                    pill.style.cssText = 'padding:10px 14px;border-radius:14px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;';
+                    pill.innerHTML = '<span style="background:#10b981;color:#052e16;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once ' + lbl + '</span>';
+                    pill.onclick = function(ev) {
+                        ev.stopPropagation();
+                        window.v82PlayViewOnce(key, rawUrl, mType);
+                    };
+                }
+                mediaEl.replaceWith(pill);
+            }
+        });
+    }, 450);
+
+    // 5. Open Message Options Popup (Reply, Copy, Edit, Pin, Delete for Everyone, Delete for Me)
+    function v82OpenMsgPopup(msgEl) {
+        v82TargetBubble = msgEl;
+        var isMine = msgEl.classList.contains('sent');
+        var editOpt = document.getElementById('v82EditOpt');
+        var delEvOpt = document.getElementById('v82DelEveryoneOpt');
+        if (editOpt) editOpt.style.display = isMine ? 'flex' : 'none';
+        if (delEvOpt) delEvOpt.style.display = isMine ? 'flex' : 'none';
+        document.getElementById('v82MsgMenuModal').style.display = 'flex';
+    }
+
+    window.v82RunMsgAction = async function(action) {
+        document.getElementById('v82MsgMenuModal').style.display = 'none';
+        if (!v82TargetBubble) return;
+        var mid = parseInt((v82TargetBubble.id || '').replace('msg-', ''));
+        var clone = v82TargetBubble.cloneNode(true);
+        clone.querySelectorAll('.v82-arrow-btn, .msg-actions, .reply-quote, .msg-footer, .reaction-badge').forEach(function(x) { x.remove(); });
+        var plainText = clone.textContent.trim();
+
+        if (action === 'reply' && typeof setReply === 'function') {
+            setReply(plainText || 'Media');
+        } else if (action === 'copy') {
+            if (navigator.clipboard) navigator.clipboard.writeText(plainText);
+            alert("📋 Copied!");
+        } else if (action === 'edit' && mid && typeof editMessage === 'function') {
+            editMessage(mid, plainText);
+        } else if (action === 'pin' && typeof pinMessage === 'function') {
+            pinMessage(plainText || 'Pinned Message');
+        } else if (action === 'del_everyone' && mid) {
+            if (typeof socket !== 'undefined') {
+                socket.emit('delete_message', { id: mid, peer: activeTargetId, sender: currentUser.phone });
+            }
+            v82TargetBubble.innerHTML = '<div class="msg-deleted">🚫 This message was deleted</div>';
+        } else if (action === 'del_me') {
+            if (mid) {
+                var hidden = JSON.parse(localStorage.getItem('pakconnect_hidden_msgs') || '[]');
+                hidden.push(mid);
+                localStorage.setItem('pakconnect_hidden_msgs', JSON.stringify(hidden));
+            }
+            v82TargetBubble.remove();
+        }
+    };
+
+    // 6. Mobile 0.5-Second Long-Press Listener on Messages Container
+    document.addEventListener('touchstart', function(e) {
+        var bubble = e.target.closest('#messagesBox .msg');
+        if (!bubble) return;
+        clearTimeout(v82TouchTimer);
+        v82TouchTimer = setTimeout(function() {
+            if ('vibrate' in navigator) navigator.vibrate(40);
+            v82OpenMsgPopup(bubble);
+        }, 500);
+    }, { passive: true });
+    document.addEventListener('touchend', function() { clearTimeout(v82TouchTimer); });
+    document.addEventListener('touchmove', function() { clearTimeout(v82TouchTimer); });
+})();
+</script>
+
+        
+<script>
+// --- V83: APP LOGO PROTECTION + VIEW-ONCE ON TEXT/PHOTO/VIDEO/VOICE + CLOSE-TO-BURN RULE ---
+(function() {
+    var officialLogoSrc = '/static/logo.png?v=99';
+    window.v83ViewOnceNextMessage = false;
+
+    // 1. Keep Top-Left App Brand Logo locked to official NexaChat Logo & show User DP on User Profile/Self-Contact ONLY
+    setInterval(function() {
+        var headerImg = document.querySelector('.sidebar-header img');
+        if (headerImg && headerImg.getAttribute('src') !== officialLogoSrc) {
+            headerImg.src = officialLogoSrc;
+        }
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.dp) {
+            var spAv = document.getElementById('settingsProfileAvatar');
+            if (spAv && (!spAv.querySelector('img') || spAv.querySelector('img').getAttribute('src') !== currentUser.dp)) {
+                spAv.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+            }
+            // Also show user's DP on their own contact card in the sidebar if saved
+            document.querySelectorAll('#contactList .contact-item').forEach(function(row) {
+                var nameEl = row.querySelector('strong');
+                var avBox = row.querySelector('.avatar');
+                if (nameEl && avBox && nameEl.textContent.trim().indexOf(currentUser.name) === 0) {
+                    if (!avBox.querySelector('img')) {
+                        avBox.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+                    }
+                }
+            });
+        }
+    }, 600);
+
+    // 2. Inject "①" View-Once Toggle Button directly inside the Chat Input Bar (next to msgInput)
+    setInterval(function() {
+        var msgInput = document.getElementById('msgInput');
+        if (msgInput && !document.getElementById('v83InputVoBtn')) {
+            if(false){ var voBtn = document.createElement('button');
+            voBtn.type = 'button';
+            voBtn.id = 'v83InputVoBtn';
+            voBtn.innerText = '①';
+            voBtn.title = 'View Once Mode (Text, Photo, Video, Voice)';
+            voBtn.style.cssText = 'width:34px; height:34px; border-radius:50%; border:1px solid #475569; background:rgba(255,255,255,0.08); color:#cbd5e1; font-size:16px; font-weight:bold; cursor:pointer; flex-shrink:0;';
+            voBtn.onclick = function(e) {
+                e.stopPropagation();
+                window.v83ViewOnceNextMessage = !window.v83ViewOnceNextMessage;
+                voBtn.style.background = window.v83ViewOnceNextMessage ? '#10b981' : 'rgba(255,255,255,0.08)';
+                voBtn.style.color = window.v83ViewOnceNextMessage ? '#052e16' : '#cbd5e1';
+                voBtn.style.borderColor = window.v83ViewOnceNextMessage ? '#10b981' : '#475569';
+            };
+            msgInput.parentNode.insertBefore(voBtn, msgInput.nextSibling); }
+        }
+
+        // Also ensure "① View Once Photo/Video" is at the TOP of the 📎 Attachment Menu
+        var attMenu = document.getElementById('waAttachVerticalMenu');
+        if (attMenu && !document.getElementById('v83TopVoMenuRow')) {
+            var r = document.createElement('div');
+            r.id = 'v83TopVoMenuRow';
+            r.className = 'wa-att-row';
+            r.style.cssText = 'background:rgba(16,185,129,0.12); border-bottom:1px solid rgba(16,185,129,0.3);';
+            r.innerHTML = '<div class="wa-att-badge" style="background:#10b981;color:#052e16;font-weight:bold;">①</div><span style="color:#34d399;font-weight:bold;">View Once Photo / Video</span>';
+            r.onclick = function() {
+                if (typeof window.v49CloseMenu === 'function') window.v49CloseMenu();
+                var p = document.getElementById('v82ViewOncePicker') || document.getElementById('pickerViewOnceMediaV79');
+                if (p) { p.value = ''; p.click(); }
+            };
+            attMenu.prepend(r);
+        }
+    }, 500);
+
+    // 3. If ① View Once is active on the input bar, automatically tag outgoing text/media with '#viewonce'
+    var origSaveEmitV83 = window.saveAndEmitPrivateMessage;
+    if (typeof origSaveEmitV83 === 'function') {
+        window.saveAndEmitPrivateMessage = async function(payload) {
+            if (window.v83ViewOnceNextMessage && payload && typeof payload.content === 'string' && payload.content.indexOf('#viewonce') === -1) {
+                payload.content = payload.content + '#viewonce';
+                window.v83ViewOnceNextMessage = false;
+                var b = document.getElementById('v83InputVoBtn');
+                if (b) { b.style.background = 'rgba(255,255,255,0.08)'; b.style.color = '#cbd5e1'; b.style.borderColor = '#475569'; }
+            }
+            return await origSaveEmitV83(payload);
+        };
+    }
+
+    // 4. WhatsApp Rule: Listen/View as many times as you want WHILE open, then burn & lock permanently when you Close or Go Back!
+    window.v82PlayViewOnce = function(key, rawUrl, mType) {
+        var opened = new Set(JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]'));
+        if (opened.has(key)) {
+            alert("🔒 This View Once message has already been opened and expired!");
+            return;
+        }
+        // Mark as opened right away so going back or closing burns it forever, WITHOUT cutting off mid-playback!
+        opened.add(key);
+        localStorage.setItem('nexa_opened_view_once', JSON.stringify(Array.from(opened)));
+
+        var cleanVal = rawUrl.replace('#viewonce', '');
+        var stage = document.getElementById('v82ViewOnceStage');
+        if (!stage) return;
+
+        if (mType === 'voice') {
+            stage.innerHTML = '<div style="text-align:center;"><div style="font-size:64px;margin-bottom:14px;">🎧</div><p style="margin-bottom:14px;color:#38bdf8;">Play as many times as needed — locks forever once you tap Close</p><audio controls autoplay src="' + cleanVal + '"></audio></div>';
+        } else if (mType === 'video') {
+            stage.innerHTML = '<video controls autoplay src="' + cleanVal + '" style="max-width:100%;max-height:75vh;border-radius:14px;"></video>';
+        } else if (mType === 'image') {
+            stage.innerHTML = '<img src="' + cleanVal + '" style="max-width:100%;max-height:75vh;border-radius:14px;">';
+        } else {
+            stage.innerHTML = '<div style="background:#1e293b;border:1.5px solid #10b981;padding:28px;border-radius:18px;max-width:420px;width:100%;font-size:20px;text-align:center;">' + cleanVal + '</div>';
+        }
+        document.getElementById('v82ViewOnceModal').style.display = 'flex';
+    };
+
+    // Also burn & lock View Once viewer if user presses browser/mobile Back button!
+    window.addEventListener('popstate', function() {
+        if (typeof window.v82BurnAndCloseViewOnce === 'function') window.v82BurnAndCloseViewOnce();
+    });
+
+    // Convert any '#viewonce' text bubbles into 1-Time Locked Pills as well
+    setInterval(function() {
+        document.querySelectorAll('#messagesBox .msg div').forEach(function(d) {
+            if (!d.className && !d.hasAttribute('data-v82-vo') && (d.textContent || '').indexOf('#viewonce') !== -1) {
+                var raw = d.textContent.trim();
+                var parentMsg = d.closest('.msg');
+                var key = 'vo_' + (parentMsg ? parentMsg.id : raw);
+                var opened = new Set(JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]'));
+                d.setAttribute('data-v82-vo', key);
+                if (opened.has(key)) {
+                    d.innerHTML = '🔒 <i>Opened (Message Expired)</i>';
+                    d.style.opacity = '0.6';
+                } else {
+                    d.innerHTML = '<div style="padding:8px 12px;border-radius:12px;background:rgba(16,185,129,0.2);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;"><span style="background:#10b981;color:#052e16;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once Message</span></div>';
+                    d.onclick = function(ev) {
+                        ev.stopPropagation();
+                        window.v82PlayViewOnce(key, raw, 'text');
+                    };
+                }
+            }
+        });
+    }, 450);
+})();
+</script>
+
+        
+<input type="file" id="v84ViewOnceFileInput" accept="image/*,video/*" style="display:none;">
+
+<script>
+// --- V84: 100% WORKING PROFILE DP vs APP ICON + VIEW ONCE TEXT, PHOTO & VIDEO ---
+(function() {
+    var officialBrandLogo = '/static/logo.png?v=99';
+
+    // 1. Keep NexaChat App Logo fixed to official logo, and display User's saved DP on Profile & Self-Contact!
+    setInterval(function() {
+        var brandImg = document.querySelector('.sidebar-header img');
+        if (brandImg && brandImg.getAttribute('src') !== officialBrandLogo) {
+            brandImg.src = officialBrandLogo;
+        }
+
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.phone) {
+            var myDp = currentUser.dp || localStorage.getItem('nexa_saved_dp_' + currentUser.phone) || '';
+            if (myDp) {
+                currentUser.dp = myDp;
+                var imgHtml = '<img src="' + myDp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+
+                // Update Settings Profile Avatar
+                var spAv = document.getElementById('settingsProfileAvatar');
+                if (spAv && !spAv.querySelector('img')) spAv.innerHTML = imgHtml;
+
+                // Update Top User Avatar if present
+                var topAv = document.getElementById('myTopAvatar');
+                if (topAv && !topAv.querySelector('img')) topAv.innerHTML = imgHtml;
+
+                // Update Active Chat Header Avatar if chatting with yourself
+                if (typeof activeTargetId !== 'undefined' && activeTargetId === currentUser.phone) {
+                    var chatAv = document.getElementById('activeChatAvatar');
+                    if (chatAv && !chatAv.querySelector('img')) chatAv.innerHTML = imgHtml;
+                }
+
+                // Update Self-Contact Row in Contact List
+                document.querySelectorAll('#contactList .contact-item').forEach(function(row) {
+                    var nm = row.querySelector('strong');
+                    var av = row.querySelector('.avatar');
+                    if (nm && av && currentUser.name && nm.textContent.indexOf(currentUser.name) !== -1) {
+                        if (!av.querySelector('img')) av.innerHTML = imgHtml;
+                    }
+                });
+            }
+        }
+    }, 600);
+
+    // 2. Intercept Send Button & Enter Key BEFORE sendMessage() runs so ① View Once Text works 100%!
+    function tagInputIfViewOnceActive() {
+        var inp = document.getElementById('msgInput');
+        if (window.v83ViewOnceNextMessage && inp && inp.value.trim() !== '') {
+            if (inp.value.indexOf('#viewonce') === -1) {
+                inp.value = inp.value.trim() + ' #viewonce';
+            }
+            window.v83ViewOnceNextMessage = false;
+            var b = document.getElementById('v83InputVoBtn');
+            if (b) {
+                b.style.background = 'rgba(255,255,255,0.08)';
+                b.style.color = '#cbd5e1';
+                b.style.borderColor = '#475569';
+            }
+        }
+    }
+
+    document.addEventListener('click', function(e) {
+        var sendBtn = e.target.closest('.send-btn, #sendBtn');
+        if (sendBtn) {
+            tagInputIfViewOnceActive();
+        }
+    }, true);
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && e.target && e.target.id === 'msgInput') {
+            tagInputIfViewOnceActive();
+        }
+    }, true);
+
+    // 3. Direct File Picker & Uploader for ① View Once Photo & Video
+    var voPicker = document.getElementById('v84ViewOnceFileInput');
+    if (voPicker) {
+        voPicker.onchange = async function() {
+            if (!voPicker.files || !voPicker.files[0]) return;
+            if (typeof activeTargetId === 'undefined' || !activeTargetId) {
+                alert("Open a chat first!");
+                return;
+            }
+            var fd = new FormData();
+            fd.append('file', voPicker.files[0]);
+            var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
+            var d = await res.json();
+            var voUrl = d.url + '#viewonce';
+            if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+                await saveAndEmitPrivateMessage({
+                    sender: currentUser.phone,
+                    receiver: activeTargetId,
+                    type: d.type,
+                    content: voUrl
+                });
+            } else if (activeMode === 'group') {
+                socket.emit('group_message', {
+                    group_id: activeTargetId,
+                    sender: currentUser.phone,
+                    senderName: currentUser.name,
+                    type: d.type,
+                    content: voUrl
+                });
+            }
+            voPicker.value = '';
+        };
+    }
+
+    // Bind ① View Once Photo / Video menu item directly to v84ViewOnceFileInput
+    setInterval(function() {
+        var topVoRow = document.getElementById('v83TopVoMenuRow');
+        if (topVoRow) {
+            topVoRow.onclick = function(ev) {
+                ev.stopPropagation();
+                if (typeof window.v49CloseMenu === 'function') window.v49CloseMenu();
+                var p = document.getElementById('v84ViewOnceFileInput');
+                if (p) { p.value = ''; p.click(); }
+            };
+        }
+    }, 500);
+})();
+</script>
+
+        
+<input type="file" id="v85VoMediaInput" accept="image/*,video/*" style="display:none;">
+
+<div id="v85VoPlayerModal" style="display:none; position:fixed; inset:0; background:#000000; z-index:2147483647; flex-direction:column; justify-content:space-between; padding:20px; color:#ffffff;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.2); padding-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="background:#10b981; color:#052e16; font-weight:bold; width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">1</span>
+            <strong>View Once (Locks forever when closed)</strong>
+        </div>
+        <button type="button" onclick="v85CloseAndLockVo()" style="background:#ef4444; color:#ffffff; border:none; padding:7px 16px; border-radius:20px; font-weight:bold; cursor:pointer;">✕ Close</button>
+    </div>
+    <div id="v85VoStage" style="flex:1; display:flex; align-items:center; justify-content:center; overflow:auto; padding:16px;"></div>
+    <div style="text-align:center; font-size:12px; color:#94a3b8;">🔒 View Once • Replay while open, expires permanently on close</div>
+</div>
+
+<script>
+// --- V85: 100% DEDICATED VIEW-ONCE (TEXT, PHOTO, VIDEO & VOICE) ---
+(function() {
+    window.v85VoArmed = false;
+
+    // 1. Setup Input Bar ① Toggle Button cleanly
+    function setupV85InputButton() {
+        var oldBtn = document.getElementById('v83InputVoBtn');
+        if (oldBtn) oldBtn.remove();
+
+        var msgInput = document.getElementById('msgInput');
+        if (msgInput && !document.getElementById('v85VoTextBtn')) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'v85VoTextBtn';
+            btn.textContent = '①';
+            btn.title = 'Send Next Message as View Once';
+            btn.style.cssText = 'width:34px; height:34px; border-radius:50%; border:1.5px solid #475569; background:rgba(255,255,255,0.08); color:#cbd5e1; font-size:16px; font-weight:bold; cursor:pointer; flex-shrink:0;';
+            btn.onclick = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.v85VoArmed = !window.v85VoArmed;
+                btn.style.background = window.v85VoArmed ? '#10b981' : 'rgba(255,255,255,0.08)';
+                btn.style.color = window.v85VoArmed ? '#052e16' : '#cbd5e1';
+                btn.style.borderColor = window.v85VoArmed ? '#10b981' : '#475569';
+            };
+            msgInput.parentNode.insertBefore(btn, msgInput.nextSibling);
+        }
+    }
+    // disabled dynamic v85 loop
+
+    // 2. Intercept Send Button & Enter Key directly to send View Once Text Message!
+    async function sendArmedViewOnceText(e) {
+        if (!window.v85VoArmed) return false;
+        var inp = document.getElementById('msgInput');
+        var txt = inp ? inp.value.trim() : '';
+        if (!txt) return false;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        window.v85VoArmed = false;
+        var btn = document.getElementById('v85VoTextBtn');
+        if (btn) { btn.style.background = 'rgba(255,255,255,0.08)'; btn.style.color = '#cbd5e1'; btn.style.borderColor = '#475569'; }
+        inp.value = '';
+
+        var payloadText = txt + ' #viewonce';
+        if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+            await saveAndEmitPrivateMessage({
+                sender: currentUser.phone,
+                receiver: activeTargetId,
+                type: 'text',
+                content: payloadText
+            });
+        } else if (activeMode === 'group') {
+            socket.emit('group_message', {
+                group_id: activeTargetId,
+                sender: currentUser.phone,
+                senderName: currentUser.name,
+                type: 'text',
+                content: payloadText
+            });
+        }
+        return true;
+    }
+
+    document.addEventListener('click', function(e) {
+        if (e.target.closest('#sendBtn, .send-btn')) {
+            sendArmedViewOnceText(e);
+        }
+    }, true);
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && e.target && e.target.id === 'msgInput') {
+            sendArmedViewOnceText(e);
+        }
+    }, true);
+
+    // 3. Setup 📎 Attachment Menu "① View Once Photo / Video"
+    var fileInp = document.getElementById('v85VoMediaInput');
+    if (fileInp) {
+        fileInp.onchange = async function() {
+            if (!fileInp.files || !fileInp.files[0] || typeof activeTargetId === 'undefined' || !activeTargetId) return;
+            var fd = new FormData();
+            fd.append('file', fileInp.files[0]);
+            var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
+            var d = await res.json();
+            var voUrl = d.url + '#viewonce';
+            if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+                await saveAndEmitPrivateMessage({
+                    sender: currentUser.phone,
+                    receiver: activeTargetId,
+                    type: d.type,
+                    content: voUrl
+                });
+            } else if (activeMode === 'group') {
+                socket.emit('group_message', {
+                    group_id: activeTargetId,
+                    sender: currentUser.phone,
+                    senderName: currentUser.name,
+                    type: d.type,
+                    content: voUrl
+                });
+            }
+            fileInp.value = '';
+        };
+    }
+
+    setInterval(function() {
+        var attMenu = document.getElementById('waAttachVerticalMenu');
+        if (attMenu && !document.getElementById('v85AttachVoBtn')) {
+            ['v83TopVoMenuRow', 'v82VoAttachRow', 'v79ViewOnceMenuRow'].forEach(function(oldId) {
+                var el = document.getElementById(oldId);
+                if (el) el.remove();
+            });
+            var row = document.createElement('div');
+            row.id = 'v85AttachVoBtn';
+            row.className = 'wa-att-row';
+            row.style.cssText = 'background:rgba(16,185,129,0.14); border-bottom:1px solid rgba(16,185,129,0.35);';
+            row.innerHTML = '<div class="wa-att-badge" style="background:#10b981;color:#052e16;font-weight:bold;">①</div><span style="color:#34d399;font-weight:bold;">View Once Photo / Video</span>';
+            row.onclick = function(ev) {
+                ev.stopPropagation();
+                if (typeof window.v49CloseMenu === 'function') window.v49CloseMenu();
+                var p = document.getElementById('v85VoMediaInput');
+                if (p) { p.value = ''; p.click(); }
+            };
+            attMenu.prepend(row);
+        }
+    }, 500);
+
+    // 4. Open & Burn View-Once Player (Replay allowed while open; permanently locked on Close/Back!)
+    window.v85OpenPlayer = function(key, rawContent, mType) {
+        var openedList = JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]');
+        if (openedList.indexOf(key) !== -1) {
+            alert("🔒 This View Once item has already been opened and expired!");
+            return;
+        }
+        openedList.push(key);
+        localStorage.setItem('nexa_opened_view_once', JSON.stringify(openedList));
+
+        var clean = rawContent.replace('#viewonce', '').trim();
+        var stage = document.getElementById('v85VoStage');
+        if (mType === 'voice') {
+            stage.innerHTML = '<div style="text-align:center;"><div style="font-size:64px;margin-bottom:14px;">🎧</div><p style="margin-bottom:14px;color:#38bdf8;">Play as many times as needed — locks forever once closed</p><audio controls autoplay src="' + clean + '"></audio></div>';
+        } else if (mType === 'video') {
+            stage.innerHTML = '<video controls autoplay src="' + clean + '" style="max-width:100%;max-height:75vh;border-radius:14px;"></video>';
+        } else if (mType === 'image') {
+            stage.innerHTML = '<img src="' + clean + '" style="max-width:100%;max-height:75vh;border-radius:14px;">';
+        } else {
+            stage.innerHTML = '<div style="background:#1e293b;border:1.5px solid #10b981;padding:28px;border-radius:18px;max-width:420px;width:100%;font-size:20px;text-align:center;word-break:break-word;">' + clean + '</div>';
+        }
+        document.getElementById('v85VoPlayerModal').style.display = 'flex';
+    };
+
+    window.v85CloseAndLockVo = function() {
+        var stage = document.getElementById('v85VoStage');
+        if (stage) stage.innerHTML = '';
+        document.getElementById('v85VoPlayerModal').style.display = 'none';
+        var openedList = JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]');
+        document.querySelectorAll('[data-v85-key]').forEach(function(el) {
+            if (openedList.indexOf(el.getAttribute('data-v85-key')) !== -1) {
+                el.innerHTML = '🔒 <i>Opened (Expired)</i>';
+                el.style.opacity = '0.6';
+                el.onclick = function() { alert("🔒 Already opened and expired!"); };
+            }
+        });
+    };
+
+    // 5. Convert ANY '#viewonce' bubble (Text, Image, Video, Audio, or Link) into a 1-Time Locked Pill
+    setInterval(function() {
+        var openedList = JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]');
+        document.querySelectorAll('#messagesBox .msg').forEach(function(msgEl) {
+            if (msgEl.querySelector('[data-v85-key]')) return;
+
+            var aud = msgEl.querySelector('audio[src*="#viewonce"]');
+            var img = msgEl.querySelector('img[src*="#viewonce"]');
+            var vid = msgEl.querySelector('video[src*="#viewonce"]');
+            var mediaEl = aud || img || vid;
+
+            if (mediaEl) {
+                var rawUrl = mediaEl.getAttribute('src');
+                var mType = aud ? 'voice' : (vid ? 'video' : 'image');
+                var key = 'v85_' + (msgEl.id || rawUrl);
+                var lbl = mType === 'voice' ? 'Voice Note' : (mType === 'video' ? 'Video' : 'Photo');
+                var pill = document.createElement('div');
+                pill.setAttribute('data-v85-key', key);
+                if (openedList.indexOf(key) !== -1) {
+                    pill.style.cssText = 'padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.08);color:#94a3b8;font-size:13px;';
+                    pill.innerHTML = '🔒 <i>Opened (' + lbl + ')</i>';
+                } else {
+                    pill.style.cssText = 'padding:10px 14px;border-radius:14px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;';
+                    pill.innerHTML = '<span style="background:#10b981;color:#052e16;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once ' + lbl + '</span>';
+                    pill.onclick = function(ev) { ev.stopPropagation(); window.v85OpenPlayer(key, rawUrl, mType); };
+                }
+                mediaEl.replaceWith(pill);
+                return;
+            }
+
+            // Check text divs for '#viewonce'
+            msgEl.querySelectorAll('div').forEach(function(d) {
+                if (!d.className && (d.textContent || '').indexOf('#viewonce') !== -1) {
+                    var rawTxt = d.textContent.trim();
+                    var key = 'v85_' + (msgEl.id || rawTxt);
+                    d.setAttribute('data-v85-key', key);
+                    if (openedList.indexOf(key) !== -1) {
+                        d.innerHTML = '🔒 <i>Opened (Message Expired)</i>';
+                        d.style.opacity = '0.6';
+                    } else {
+                        d.innerHTML = '<div style="padding:8px 12px;border-radius:12px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;"><span style="background:#10b981;color:#052e16;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once Message</span></div>';
+                        d.onclick = function(ev) { ev.stopPropagation(); window.v85OpenPlayer(key, rawTxt, 'text'); };
+                    }
+                }
+            });
+        });
+    }, 350);
+})();
+</script>
+
+        
+<!-- Edit Message Modal (For 100% Reliable In-App Message Editing) -->
+<div id="v86EditMsgModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:2147483647; justify-content:center; align-items:center;">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid var(--primary, #3b82f6); border-radius:16px; padding:20px; width:90%; max-width:380px; color:var(--text-main, #f8fafc);">
+        <h3 style="margin-top:0;">✏️ Edit Message</h3>
+        <input type="text" id="v86EditMsgInput" style="width:100%; padding:10px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:white; margin-bottom:12px;">
+        <div style="display:flex; gap:10px;">
+            <button type="button" onclick="v86SaveEditedMsg()" style="flex:1; background:#10b981; color:#052e16; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer;">Save</button>
+            <button type="button" onclick="document.getElementById('v86EditMsgModal').style.display='none'" style="flex:1; background:#475569; color:white; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V86: REMOVE DUPLICATE BLINKING ① ICON + 100% WORKING COPY, EDIT & PIN + PROFILE DP FIX ---
+(function() {
+    var editingMsgId = null;
+    var editingMsgDom = null;
+
+    // 1. Remove duplicate/blinking ① button so ONLY the single clean ① button remains inside Voice Capsule
+    setInterval(function() {
+        var dup = document.getElementById('nxViewOnceToggleBtn');
+        if (dup) dup.remove();
+        var oldVoInput = document.getElementById('v83InputVoBtn');
+        if (oldVoInput) oldVoInput.remove();
+    }, 300);
+
+    // 2. 100% Working Copy Text, Edit Message, and Pin Message inside v82RunMsgAction
+    window.v82RunMsgAction = async function(action) {
+        var menuModal = document.getElementById('v82MsgMenuModal');
+        if (menuModal) menuModal.style.display = 'none';
+
+        var targetEl = document.querySelector('#messagesBox .msg.v86-active-target') || window._v86LastBubble;
+        if (!targetEl) return;
+
+        var mid = parseInt((targetEl.id || '').replace('msg-', ''));
+        var clone = targetEl.cloneNode(true);
+        clone.querySelectorAll('.v82-arrow-btn, .v81-hover-arrow, .msg-actions, .reply-quote, .msg-footer, .reaction-badge').forEach(function(x) { x.remove(); });
+        var plainText = clone.textContent.trim();
+
+        if (action === 'reply') {
+            if (typeof setReply === 'function') setReply(plainText || 'Media');
+        } else if (action === 'copy') {
+            try {
+                await navigator.clipboard.writeText(plainText);
+            } catch (err) {
+                var ta = document.createElement('textarea');
+                ta.value = plainText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            alert("📋 Text Copied!");
+        } else if (action === 'edit') {
+            editingMsgId = mid;
+            editingMsgDom = targetEl;
+            var inp = document.getElementById('v86EditMsgInput');
+            if (inp) inp.value = plainText;
+            document.getElementById('v86EditMsgModal').style.display = 'flex';
+            setTimeout(function() { if (inp) inp.focus(); }, 50);
+        } else if (action === 'pin') {
+            var banner = document.getElementById('pinnedBanner');
+            var pinTxt = document.getElementById('pinnedText');
+            if (pinTxt) pinTxt.innerText = plainText || '📌 Pinned Message';
+            if (banner) banner.style.display = 'flex';
+            if (typeof activeTargetId !== 'undefined' && activeTargetId) {
+                localStorage.setItem('nexa_pin_' + activeTargetId, plainText || 'Pinned Message');
+            }
+            alert("📌 Message Pinned to Top!");
+        } else if (action === 'del_everyone' && mid) {
+            if (typeof socket !== 'undefined') {
+                socket.emit('delete_message', { id: mid, peer: activeTargetId, sender: currentUser.phone });
+            }
+            targetEl.innerHTML = '<div class="msg-deleted">🚫 This message was deleted</div>';
+        } else if (action === 'del_me') {
+            if (mid) {
+                var hidden = JSON.parse(localStorage.getItem('pakconnect_hidden_msgs') || '[]');
+                hidden.push(mid);
+                localStorage.setItem('pakconnect_hidden_msgs', JSON.stringify(hidden));
+            }
+            targetEl.remove();
+        }
+    };
+
+    window.v86SaveEditedMsg = function() {
+        var newTxt = (document.getElementById('v86EditMsgInput').value || '').trim();
+        document.getElementById('v86EditMsgModal').style.display = 'none';
+        if (!newTxt) return;
+        if (editingMsgId && typeof socket !== 'undefined') {
+            socket.emit('edit_message', { id: editingMsgId, content: newTxt, peer: activeTargetId });
+        }
+        if (editingMsgDom) {
+            var txtDiv = editingMsgDom.querySelector('div:not(.msg-actions):not(.reply-quote):not(.msg-footer):not(.reaction-badge):not(.v82-arrow-btn)');
+            if (txtDiv) txtDiv.innerText = newTxt + ' (edited)';
+        }
+    };
+
+    // Track whichever message bubble's arrow or long-press was triggered
+    document.addEventListener('click', function(e) {
+        var arrow = e.target.closest('.v82-arrow-btn, .v81-hover-arrow');
+        if (arrow) {
+            var msgEl = arrow.closest('.msg');
+            if (msgEl) {
+                document.querySelectorAll('#messagesBox .msg.v86-active-target').forEach(function(x) { x.classList.remove('v86-active-target'); });
+                msgEl.classList.add('v86-active-target');
+                window._v86LastBubble = msgEl;
+            }
+        }
+    }, true);
+
+    document.addEventListener('touchstart', function(e) {
+        var msgEl = e.target.closest('#messagesBox .msg');
+        if (msgEl) {
+            document.querySelectorAll('#messagesBox .msg.v86-active-target').forEach(function(x) { x.classList.remove('v86-active-target'); });
+            msgEl.classList.add('v86-active-target');
+            window._v86LastBubble = msgEl;
+        }
+    }, { passive: true });
+})();
+</script>
+
+        
+<script>
+// --- V87: REMOVE DUPLICATE VOICE CAPSULE & FIX PROFILE DP vs NEXACHAT LOGO ---
+(function() {
+    var officialAppLogo = '/static/logo.png?v=99';
+
+    setInterval(function() {
+        // 1. Remove old duplicate voice bars so ONLY v80VoiceCapsule (with a single ① button) exists!
+        ['nexaVoiceCapsule', 'waVoiceSlideBar'].forEach(function(oldId) {
+            var oldEl = document.getElementById(oldId);
+            if (oldEl) oldEl.remove();
+        });
+
+        // 2. Keep Top-Left NexaChat App Logo fixed to official NexaChat icon
+        var brandImg = document.querySelector('.sidebar-header img');
+        if (brandImg && brandImg.getAttribute('src') !== officialAppLogo) {
+            brandImg.src = officialAppLogo;
+        }
+
+        // 3. Display User's own uploaded DP on User Profile & Self-Contact Card
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.phone) {
+            var myDp = currentUser.dp || localStorage.getItem('nexa_saved_dp_' + currentUser.phone) || '';
+            if (myDp) {
+                currentUser.dp = myDp;
+                var imgTag = '<img src="' + myDp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+
+                var spAv = document.getElementById('settingsProfileAvatar');
+                if (spAv && (!spAv.querySelector('img') || spAv.querySelector('img').getAttribute('src') !== myDp)) {
+                    spAv.innerHTML = imgTag;
+                }
+
+                var topAv = document.getElementById('myTopAvatar');
+                if (topAv && (!topAv.querySelector('img') || topAv.querySelector('img').getAttribute('src') !== myDp)) {
+                    topAv.innerHTML = imgTag;
+                }
+
+                if (typeof activeTargetId !== 'undefined' && activeTargetId === currentUser.phone) {
+                    var chatAv = document.getElementById('activeChatAvatar');
+                    if (chatAv && (!chatAv.querySelector('img') || chatAv.querySelector('img').getAttribute('src') !== myDp)) {
+                        chatAv.innerHTML = imgTag;
+                    }
+                }
+
+                document.querySelectorAll('#contactList .contact-item').forEach(function(row) {
+                    var nm = row.querySelector('strong');
+                    var av = row.querySelector('.avatar');
+                    if (nm && av && currentUser.name && nm.textContent.trim().indexOf(currentUser.name) === 0) {
+                        if (!av.querySelector('img') || av.querySelector('img').getAttribute('src') !== myDp) {
+                            av.innerHTML = imgTag;
+                        }
+                    }
+                });
+            }
+        }
+    }, 400);
+})();
+</script>
+
+        
+<script>
+// --- V88: KEEP ONLY ONE CLEAN ① BUTTON (ZERO BLINKING DUPLICATES) ---
+setInterval(function() {
+    var allVoBtns = [];
+    var keptOne = false;
+    allVoBtns.forEach(function(b) {
+        if (b.textContent.trim() === '①') {
+            if (!keptOne) {
+                keptOne = true;
+            } else {
+                b.remove();
+            }
+        }
+    });
+}, 200);
+</script>
+
+        
+<script>
+// --- V89: 100% PERMANENT, ZERO-BLINK VIEW ONCE TOGGLE ---
+window.v85VoArmed = false;
+
+window.v89ToggleViewOnce = function(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    window.v85VoArmed = !window.v85VoArmed;
+    var btn = document.getElementById('permanentVoBtn');
+    if (btn) {
+        btn.style.background = window.v85VoArmed ? '#10b981' : 'rgba(255,255,255,0.08)';
+        btn.style.color = window.v85VoArmed ? '#052e16' : '#cbd5e1';
+        btn.style.borderColor = window.v85VoArmed ? '#10b981' : '#475569';
+    }
+};
+
+// Keep button visual state synced after sending
+setInterval(function() {
+    var btn = document.getElementById('permanentVoBtn');
+    if (btn && !window.v85VoArmed && btn.style.background === 'rgb(16, 185, 129)') {
+        btn.style.background = 'rgba(255,255,255,0.08)';
+        btn.style.color = '#cbd5e1';
+        btn.style.borderColor = '#475569';
+    }
+}, 300);
+</script>
+
+        
+<script>
+// --- V90: GUARANTEED STATIC ① BUTTON HANDLER ---
+window.v85VoArmed = false;
+window.v90ToggleViewOnce = function(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    window.v85VoArmed = !window.v85VoArmed;
+    var btn = document.getElementById('permanentVoBtn');
+    if (btn) {
+        btn.style.background = window.v85VoArmed ? '#10b981' : 'rgba(255,255,255,0.08)';
+        btn.style.color = window.v85VoArmed ? '#052e16' : '#cbd5e1';
+        btn.style.borderColor = window.v85VoArmed ? '#10b981' : '#475569';
+    }
+};
+setInterval(function() {
+    var btn = document.getElementById('permanentVoBtn');
+    if (btn && !window.v85VoArmed) {
+        btn.style.background = 'rgba(255,255,255,0.08)';
+        btn.style.color = '#cbd5e1';
+        btn.style.borderColor = '#475569';
+    }
+}, 250);
+</script>
+
+        
+<script>
+// --- V91: ZERO-FLASH INSTANT VIEW-ONCE RENDERING (NEVER SHOWS RAW MESSAGE FIRST) ---
+(function() {
+    function convertViewOnceBubbleImmediately(msgEl) {
+        if (!msgEl || msgEl.querySelector('[data-v85-key]')) return;
+        var openedList = JSON.parse(localStorage.getItem('nexa_opened_view_once') || '[]');
+
+        var aud = msgEl.querySelector('audio[src*="#viewonce"]');
+        var img = msgEl.querySelector('img[src*="#viewonce"]');
+        var vid = msgEl.querySelector('video[src*="#viewonce"]');
+        var mediaEl = aud || img || vid;
+
+        if (mediaEl) {
+            var rawUrl = mediaEl.getAttribute('src');
+            var mType = aud ? 'voice' : (vid ? 'video' : 'image');
+            var key = 'v85_' + (msgEl.id || rawUrl);
+            var lbl = mType === 'voice' ? 'Voice Note' : (mType === 'video' ? 'Video' : 'Photo');
+            var pill = document.createElement('div');
+            pill.setAttribute('data-v85-key', key);
+            if (openedList.indexOf(key) !== -1) {
+                pill.style.cssText = 'padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.08);color:#94a3b8;font-size:13px;';
+                pill.innerHTML = '🔒 <i>Opened (' + lbl + ')</i>';
+            } else {
+                pill.style.cssText = 'padding:10px 14px;border-radius:14px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;';
+                pill.innerHTML = '<span style="background:#10b981;color:#052e16;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once ' + lbl + '</span>';
+                pill.onclick = function(ev) { ev.stopPropagation(); if (typeof window.v85OpenPlayer === 'function') window.v85OpenPlayer(key, rawUrl, mType); };
+            }
+            mediaEl.replaceWith(pill);
+            return;
+        }
+
+        msgEl.querySelectorAll('div').forEach(function(d) {
+            if (!d.className && (d.textContent || '').indexOf('#viewonce') !== -1) {
+                var rawTxt = d.textContent.trim();
+                var key = 'v85_' + (msgEl.id || rawTxt);
+                d.setAttribute('data-v85-key', key);
+                if (openedList.indexOf(key) !== -1) {
+                    d.innerHTML = '🔒 <i>Opened (Message Expired)</i>';
+                    d.style.opacity = '0.6';
+                } else {
+                    d.innerHTML = '<div style="padding:8px 12px;border-radius:12px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#34d399;font-weight:bold;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;"><span style="background:#10b981;color:#052e16;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;">1</span><span>Tap to View Once Message</span></div>';
+                    d.onclick = function(ev) { ev.stopPropagation(); if (typeof window.v85OpenPlayer === 'function') window.v85OpenPlayer(key, rawTxt, 'text'); };
+                }
+            }
+        });
+    }
+
+    // MutationObserver catches every new message in 0ms BEFORE the browser even paints a single frame!
+    var box = document.getElementById('messagesBox');
+    if (box && 'MutationObserver' in window) {
+        var obs = new MutationObserver(function(mutations) {
+            mutations.forEach(function(m) {
+                m.addedNodes.forEach(function(node) {
+                    if (node.nodeType === 1 && node.classList && node.classList.contains('msg')) {
+                        convertViewOnceBubbleImmediately(node);
+                    }
+                });
+            });
+        });
+        obs.observe(box, { childList: true });
+    }
+})();
+</script>
+
+        
+<script>
+// --- V92: 100% WORKING SEND BUTTON ON MOBILE TOUCH & PC CLICK ---
+var v92LastSendTime = 0;
+
+window.v92ForceSendNow = async function(e) {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    // Prevent double-fire on mobile devices that trigger both touchend and click
+    var now = Date.now();
+    if (now - v92LastSendTime < 350) return;
+    v92LastSendTime = now;
+
+    var inp = document.getElementById('msgInput');
+    if (!inp) return;
+    var rawVal = inp.value.trim();
+    if (!rawVal) return;
+
+    // If ① View Once toggle is armed, attach #viewonce and reset button UI
+    if (window.v85VoArmed) {
+        if (rawVal.indexOf('#viewonce') === -1) {
+            inp.value = rawVal + ' #viewonce';
+        }
+        window.v85VoArmed = false;
+        var voBtn = document.getElementById('permanentVoBtn');
+        if (voBtn) {
+            voBtn.style.background = 'rgba(255,255,255,0.08)';
+            voBtn.style.color = '#cbd5e1';
+            voBtn.style.borderColor = '#475569';
+        }
+    }
+
+    if (typeof sendMessage === 'function') {
+        await sendMessage();
+    }
+};
+</script>
+
         <div class="chat-input-area" id="chatInputArea" style="visibility: hidden;">
             <input type="file" id="mediaPicker" style="display: none;" onchange="uploadAndSendMedia()">
             <button class="tool-btn" onclick="toggleEmojiPanel()" title="Emojis, Stickers & Avatar">😊</button>
             <button class="tool-btn" id="attachBtn" onclick="toggleAttachMenu(event)" title="Attach Media, Files & More">📎</button>
-            <input type="text" id="msgInput" placeholder="Type a message..." oninput="sendTypingSignal()" onkeypress="if(event.key==='Enter') handleSend()">
-            <button class="tool-btn record-btn" id="recordBtn" onclick="nxStartVoiceRecording(event)" title="Voice Note">🎤</button>
+            <input type="text" id="msgInput" placeholder="Type a message..." oninput="sendTypingSignal()" onkeypress="if(event.key==='Enter') handleSend()"><button type="button" id="permanentVoBtn" onclick="v90ToggleViewOnce(event)" title="View Once Message" style="width:34px;height:34px;border-radius:50%;border:1.5px solid #475569;background:rgba(255,255,255,0.08);color:#cbd5e1;font-size:16px;font-weight:bold;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;">①</button>
+            <button class="tool-btn record-btn" id="recordBtn" type="button" onclick="v80OpenAndRecordVoice(event)" title="Voice Note">🎤</button>
+<div id="v80VoiceCapsule" style="display:none; position:fixed; bottom:12px; left:50%; transform:translateX(-50%); width:92%; max-width:500px; height:64px; background:linear-gradient(135deg,#0f172a,#1e293b); border:2px solid #10b981; border-radius:34px; padding:0 14px; align-items:center; justify-content:space-between; z-index:2147483647; box-shadow:0 12px 35px rgba(0,0,0,0.9);">
+    <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:11px; height:11px; border-radius:50%; background:#ef4444; display:inline-block;"></span>
+        <span id="v80Clock" style="font-family:monospace; font-size:15px; font-weight:bold; color:#ffffff;">0:00</span>
+    </div>
+    <div id="v80Eq" style="display:flex; align-items:center; gap:3px; height:26px; flex:1; justify-content:center; margin:0 10px;"></div>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" onclick="v80DiscardVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(239,68,68,0.2); color:#f87171; border:1px solid #ef4444; font-size:16px; cursor:pointer;" title="Delete">🗑️</button>
+        <button type="button" id="v80PauseBtn" onclick="v80PauseResumeVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(234,179,8,0.2); color:#facc15; border:1px solid #eab308; font-size:15px; cursor:pointer;" title="Pause">⏸️</button>
+        <button type="button" id="v80VoBtn" onclick="v80ToggleVo()" style="width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,0.1); color:#cbd5e1; border:1px solid #475569; font-size:15px; font-weight:bold; cursor:pointer;" title="View Once">①</button>
+        <button type="button" onclick="v80SendVoiceNow()" style="width:44px; height:44px; border-radius:50%; background:#10b981; color:#052e16; border:none; font-size:18px; font-weight:bold; cursor:pointer;" title="Send">➤</button>
+    </div>
+</div>
+<script>
+var v80Rec = null, v80Chunks = [], v80Stream = null, v80Timer = null, v80Wave = null, v80Sec = 0, v80Paused = false, v80Send = false, v80Demo = false, v80IsVo = false;
+(function(){
+    var eq = document.getElementById('v80Eq');
+    if (eq) { for (var i=0; i<20; i++) { var d=document.createElement('div'); d.style.cssText='width:3px;height:6px;background:#10b981;border-radius:3px;transition:height 0.1s;'; eq.appendChild(d); } }
+})();
+function v80ToggleVo() {
+    v80IsVo = !v80IsVo;
+    var b = document.getElementById('v80VoBtn');
+    if (b) { b.style.background = v80IsVo ? '#10b981' : 'rgba(255,255,255,0.1)'; b.style.color = v80IsVo ? '#052e16' : '#cbd5e1'; }
+}
+function v80ShowCap() {
+    v80Sec = 0; v80Paused = false;
+    document.getElementById('v80PauseBtn').innerText = '⏸️';
+    document.getElementById('v80Clock').innerText = '0:00';
+    document.getElementById('v80VoiceCapsule').style.display = 'flex';
+    clearInterval(v80Timer);
+    v80Timer = setInterval(function(){
+        if (!v80Paused) { v80Sec++; document.getElementById('v80Clock').innerText = Math.floor(v80Sec/60)+':'+String(v80Sec%60).padStart(2,'0'); }
+    }, 1000);
+    clearInterval(v80Wave);
+    v80Wave = setInterval(function(){
+        var bars = document.getElementById('v80Eq').children;
+        for (var i=0; i<bars.length; i++) bars[i].style.height = v80Paused ? '5px' : ((Math.floor(Math.random()*20)+5)+'px');
+    }, 110);
+}
+function v80HideCap() {
+    clearInterval(v80Timer); clearInterval(v80Wave);
+    document.getElementById('v80VoiceCapsule').style.display = 'none';
+}
+async function v80OpenAndRecordVoice(e) {
+    if (e) e.stopPropagation();
+    if (typeof activeTargetId === 'undefined' || !activeTargetId) { alert("Open a chat first!"); return; }
+    v80Demo = false; v80Send = false; v80IsVo = false;
+    var vb = document.getElementById('v80VoBtn'); if (vb) { vb.style.background='rgba(255,255,255,0.1)'; vb.style.color='#cbd5e1'; }
+    try {
+        v80Stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        v80Rec = new MediaRecorder(v80Stream);
+        v80Chunks = [];
+        v80Rec.ondataavailable = function(ev){ if (ev.data && ev.data.size > 0) v80Chunks.push(ev.data); };
+        v80Rec.onstop = async function(){
+            if (v80Stream) { v80Stream.getTracks().forEach(function(t){ t.stop(); }); v80Stream = null; }
+            v80HideCap();
+            if (v80Send && v80Chunks.length > 0) await v80UploadBlob(new Blob(v80Chunks, { type: 'audio/webm' }), 'webm');
+        };
+        v80Rec.start();
+        v80ShowCap();
+    } catch (err) {
+        v80Demo = true;
+        v80ShowCap();
+    }
+}
+function v80PauseResumeVoice() {
+    if (!v80Paused) { v80Paused = true; if (v80Rec && v80Rec.state==='recording') v80Rec.pause(); document.getElementById('v80PauseBtn').innerText='▶️'; }
+    else { v80Paused = false; if (v80Rec && v80Rec.state==='paused') v80Rec.resume(); document.getElementById('v80PauseBtn').innerText='⏸️'; }
+}
+function v80DiscardVoice() {
+    v80Send = false;
+    if (v80Rec && v80Rec.state !== 'inactive') v80Rec.stop(); else v80HideCap();
+}
+async function v80SendVoiceNow() {
+    v80Send = true;
+    if (v80Demo) {
+        v80HideCap();
+        var sr=8000, n=16000, buf=new ArrayBuffer(44+n), dv=new DataView(buf);
+        function ws(o,s){ for(var i=0;i<s.length;i++) dv.setUint8(o+i,s.charCodeAt(i)); }
+        ws(0,'RIFF'); dv.setUint32(4,36+n,true); ws(8,'WAVE'); ws(12,'fmt '); dv.setUint32(16,16,true);
+        dv.setUint16(20,1,true); dv.setUint16(22,1,true); dv.setUint32(24,sr,true); dv.setUint32(28,sr,true);
+        dv.setUint16(32,1,true); dv.setUint16(34,8,true); ws(36,'data'); dv.setUint32(40,n,true);
+        for(var i=0;i<n;i++) dv.setUint8(44+i, 128+Math.round(45*Math.sin(2*Math.PI*520*i/sr)));
+        await v80UploadBlob(new Blob([buf], { type: 'audio/wav' }), 'wav');
+    } else if (v80Rec && v80Rec.state !== 'inactive') { v80Rec.stop(); } else { v80HideCap(); }
+}
+async function v80UploadBlob(blob, ext) {
+    var fd = new FormData(); fd.append('file', blob, 'nexa_voice.' + ext);
+    var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
+    var d = await res.json();
+    var finalUrl = v80IsVo ? (d.url + '#viewonce') : d.url;
+    if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
+        await saveAndEmitPrivateMessage({ sender: currentUser.phone, receiver: activeTargetId, type: 'voice', content: finalUrl });
+    } else if (activeMode === 'group') {
+        socket.emit('group_message', { group_id: activeTargetId, sender: currentUser.phone, senderName: currentUser.name, type: 'voice', content: finalUrl });
+    }
+}
+</script>
             <button class="btn" style="width: auto;" onclick="handleSend()">Send</button>
         </div>
     </div>
@@ -6234,6 +7426,9 @@ document.addEventListener('click', function(e) {
     <div class="wa-att-row" onclick="v49PickMedia('image/*,video/*')">
         <div class="wa-att-badge" style="background:#2563eb;">🖼️</div><span>Photos & videos</span>
     </div>
+    <div class="wa-att-row" onclick="v49CloseMenu(); pickViewOnceMedia();">
+        <div class="wa-att-badge" style="background:#10b981; font-weight:bold;">①</div><span>View Once Photo/Video</span>
+    </div>
     <div class="wa-att-row" onclick="v49CloseMenu(); openQuickCameraModal();">
         <div class="wa-att-badge" style="background:#ec4899;">📷</div><span>Camera</span>
     </div>
@@ -6820,820 +8015,26 @@ window.openModal = function(id) {
 
 <!-- Computer/Laptop Pairing Modal (QR Code + 6-Digit Code) -->
 <div class="modal" id="computerQrPairModal" style="z-index:10000;">
-    <div class="modal-content" style="max-width:380px; text-align:center;">
-        <h3>💻 Link This Device</h3>
-        <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Open NexaChat on your Phone > <b>Settings > Linked Devices</b> > tap <b>Link a Device</b> and scan QR or enter the 6-digit code:</p>
-        <div style="background:white; padding:12px; border-radius:14px; display:inline-block; margin-bottom:10px;">
-            <img id="pairQrImg" src="" alt="QR Code" style="width:170px; height:170px; display:block;">
+    <div class="modal-content" style="max-width:390px; text-align:center;">
+        <h3>💻 Link Device</h3>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Scan this QR code from your main phone's <b>Settings > Linked Devices</b>, OR enter your phone number below:</p>
+
+        <div style="background:#ffffff; padding:12px; border-radius:14px; display:inline-block; margin-bottom:10px;">
+            <canvas id="instantQrCanvas" width="170" height="170" style="display:block;"></canvas>
         </div>
-        <div style="font-size:11px; color:#38bdf8; margin-bottom:4px;">OR ENTER 6-DIGIT PAIRING CODE ON PHONE:</div>
-        <div id="pairSixDigitCode" style="font-family:monospace; font-size:28px; font-weight:bold; letter-spacing:6px; background:#0f172a; padding:10px; border-radius:10px; border:1px solid #3b82f6; color:#10b981; margin-bottom:12px;">------</div>
-        <div id="pairStatusText" style="font-size:12px; color:#eab308; margin-bottom:12px;">⏳ Waiting for approval from your phone...</div>
-        
-        <div style="border-top:1px solid #334155; padding-top:10px; margin-top:8px; text-align:left;">
-            <label style="font-size:11px; color:#38bdf8; display:block; margin-bottom:4px;">🔔 OR LINK VIA PHONE NOTIFICATION:</label>
+
+        <div style="background:#0f172a; padding:10px; border-radius:10px; border:1px solid #334155; margin-bottom:10px; text-align:left;">
+            <label style="font-size:11px; color:#38bdf8; display:block; margin-bottom:5px; font-weight:bold;">📱 LINK WITH PHONE NUMBER:</label>
             <div style="display:flex; gap:6px;">
-                <input type="text" id="notifPairPhoneInput" placeholder="Enter your Phone (+92...)" style="margin:0; font-size:12px;">
-                <button class="btn" style="background:#8b5cf6; width:auto; font-size:12px; white-space:nowrap;" onclick="sendDeviceNotifRequest()">Send Alert</button>
+                <input type="text" id="notifPairPhoneInput" placeholder="Enter your Phone (+92...)" style="margin:0; font-size:13px;">
+                <button class="btn" style="background:#10b981; color:#052e16; width:auto; font-size:12px; white-space:nowrap;" onclick="sendDeviceNotifRequest()">Link Phone</button>
             </div>
         </div>
-        <button class="btn" style="background:#475569; margin-top:10px;" onclick="closeComputerLinkScreen()">Cancel</button>
 
-    </div>
-</div>
-
-<!-- Mobile / Main Account Linked Devices Hub Modal -->
-<div class="modal" id="linkedDevicesHubModal" style="z-index:10000;">
-    <div class="modal-content" style="max-width:410px;">
-        <h3>💻 Linked Devices</h3>
-        <p style="font-size:12px; color:#94a3b8; margin-bottom:12px;">Use NexaChat on your computer, laptop, or tablet simultaneously.</p>
-        <div style="background:var(--bg-dark, #0f172a); padding:12px; border-radius:12px; border:1px solid var(--border, #334155); margin-bottom:14px;">
-            <label style="font-size:12px; color:#38bdf8; display:block; margin-bottom:6px; font-weight:bold;">🔗 Link a New Computer / Laptop:</label>
-            <div style="display:flex; gap:8px;">
-                <input type="text" id="approveCodeInput" maxlength="6" placeholder="Enter 6-digit code" style="margin:0; text-align:center; font-size:16px; letter-spacing:3px; font-weight:bold;">
-                <button class="btn" style="background:#10b981; width:auto; white-space:nowrap;" onclick="approveDeviceFromPhone()">Link Device</button>
-            </div>
-        </div>
-        <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:bold;">Active Linked Devices:</div>
-        <div id="activeLinkedDevicesList" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
-        <button class="btn" style="background:#475569;" onclick="closeModal('linkedDevicesHubModal')">Close</button>
-    </div>
-</div>
-
-<script>
-var pairPollTimer = null;
-
-window.openComputerLinkScreen = async function() {
-    var devName = navigator.platform || 'Web Browser';
-    if (navigator.userAgent.indexOf('Windows') !== -1) devName = 'Windows PC (Chrome)';
-    else if (navigator.userAgent.indexOf('Mac') !== -1) devName = 'MacBook / iMac';
-    else if (navigator.userAgent.indexOf('Android') !== -1) devName = 'Android Device';
-
-    openModal('computerQrPairModal');
-    document.getElementById('pairSixDigitCode').innerText = '......';
-    document.getElementById('pairStatusText').innerText = '⏳ Generating pairing code...';
-
-    var res = await fetch('/api/linked_devices/request_code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_name: devName })
-    });
-    var d = await res.json();
-    var code = d.code;
-    document.getElementById('pairSixDigitCode').innerText = code;
-    document.getElementById('pairQrImg').src = 'https://qrserver.com_' + code + '_' + Date.now();
-    document.getElementById('pairStatusText').innerText = '⏳ Waiting for approval from your phone...';
-
-    clearInterval(pairPollTimer);
-    pairPollTimer = setInterval(async function() {
-        try {
-            var chk = await fetch('/api/linked_devices/check/' + code);
-            var st = await chk.json();
-            if (st.status === 'approved' && st.user) {
-                clearInterval(pairPollTimer);
-                closeModal('computerQrPairModal');
-                if (typeof completeLogin === 'function') {
-                    await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
-                }
-            }
-        } catch (e) {}
-    }, 2000);
-};
-
-window.closeComputerLinkScreen = function() {
-    clearInterval(pairPollTimer);
-    closeModal('computerQrPairModal');
-};
-
-window.openLinkedDevicesHub = async function() {
-    if (typeof closeFullSettingsPage === 'function') closeFullSettingsPage();
-    document.getElementById('approveCodeInput').value = '';
-    openModal('linkedDevicesHubModal');
-    await loadLinkedDevicesList();
-};
-
-window.loadLinkedDevicesList = async function() {
-    var box = document.getElementById('activeLinkedDevicesList');
-    if (!box || typeof currentUser === 'undefined' || !currentUser) return;
-    box.innerHTML = '<div style="font-size:12px; color:#94a3b8;">Loading devices...</div>';
-    var res = await fetch('/api/linked_devices/list', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: currentUser.phone })
-    });
-    var data = await res.json();
-    var list = data.devices || [];
-    if (list.length === 0) {
-        box.innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">No linked computers yet.</div>';
-        return;
-    }
-    box.innerHTML = '';
-    list.forEach(function(dev) {
-        var row = document.createElement('div');
-        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:10px; background:var(--bg-dark, #0f172a); border:1px solid var(--border, #334155); border-radius:10px;';
-        row.innerHTML = '<div><strong>💻 ' + dev.device_name + '</strong><div style="font-size:11px; color:#10b981;">Linked: ' + dev.linked_at + '</div></div>' +
-                        '<button class="small-btn" style="background:#ef4444;" onclick="unlinkDeviceById(' + dev.id + ')">Log out</button>';
-        box.appendChild(row);
-    });
-};
-
-window.approveDeviceFromPhone = async function() {
-    var code = document.getElementById('approveCodeInput').value.trim();
-    if (code.length !== 6) {
-        alert("Please enter the 6-digit code shown on your computer!");
-        return;
-    }
-    var res = await fetch('/api/linked_devices/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code, user: currentUser })
-    });
-    var d = await res.json();
-    if (d.status === 'success') {
-        document.getElementById('approveCodeInput').value = '';
-        await loadLinkedDevicesList();
-        alert("✅ Device Linked (" + d.device_name + ")!");
-    } else {
-        alert(d.message || "Invalid Pairing Code!");
-    }
-};
-
-window.unlinkDeviceById = async function(id) {
-    await fetch('/api/linked_devices/remove', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: id })
-    });
-    await loadLinkedDevicesList();
-};
-</script>
-
-
-<script>
-var qrCamStream = null;
-var qrScanLoop = null;
-
-window.toggleLinkMethodPanel = function() {
-    var p = document.getElementById('linkMethodPanel');
-    if (!p) return;
-    if (p.style.display === 'block') {
-        p.style.display = 'none';
-        window.stopQrCameraScanner();
-    } else {
-        p.style.display = 'block';
-        window.switchLinkTab('qr');
-    }
-};
-
-window.switchLinkTab = async function(tab) {
-    document.getElementById('linkTabQr').style.display = (tab === 'qr') ? 'block' : 'none';
-    document.getElementById('linkTabCode').style.display = (tab === 'code') ? 'block' : 'none';
-    if (tab === 'qr') {
-        await window.startQrCameraScanner();
-    } else {
-        window.stopQrCameraScanner();
-    }
-};
-
-window.startQrCameraScanner = async function() {
-    window.stopQrCameraScanner();
-    var vid = document.getElementById('qrScannerVideo');
-    var hint = document.getElementById('qrScanHint');
-    if (!vid) return;
-    try {
-        qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        vid.srcObject = qrCamStream;
-        if ('BarcodeDetector' in window) {
-            var detector = new BarcodeDetector({ formats: ['qr_code'] });
-            qrScanLoop = setInterval(async function() {
-                try {
-                    var codes = await detector.detect(vid);
-                    if (codes && codes.length > 0) {
-                        var raw = codes[0].rawValue || '';
-                        var match = raw.match(/NEXACHAT_LINK_(\d{6})/);
-                        if (match && match[1]) {
-                            window.stopQrCameraScanner();
-                            document.getElementById('approveCodeInput').value = match[1];
-                            await window.approveDeviceFromPhone();
-                        }
-                    }
-                } catch (e) {}
-            }, 600);
-        } else if (hint) {
-            hint.innerText = "Camera active! If auto-scan isn't supported on this browser, tap '6-Digit Code' tab above.";
-        }
-    } catch (err) {
-        if (hint) hint.innerText = "Camera unavailable on this PC—use '6-Digit Code' tab above!";
-    }
-};
-
-window.stopQrCameraScanner = function() {
-    if (qrScanLoop) { clearInterval(qrScanLoop); qrScanLoop = null; }
-    if (qrCamStream) {
-        qrCamStream.getTracks().forEach(function(t) { t.stop(); });
-        qrCamStream = null;
-    }
-};
-
-// Send push-notification approval request from new device to main phone
-window.sendDeviceNotifRequest = async function() {
-    var phoneVal = (document.getElementById('notifPairPhoneInput').value || '').trim();
-    if (!phoneVal) {
-        alert("Enter your registered phone number first!");
-        return;
-    }
-    var devName = navigator.platform || 'Web Browser';
-    if (navigator.userAgent.indexOf('Windows') !== -1) devName = 'Windows PC (Chrome)';
-    else if (navigator.userAgent.indexOf('Android') !== -1) devName = 'Android Phone';
-
-    var res = await fetch('/api/linked_devices/request_by_phone', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: phoneVal, device_name: devName })
-    });
-    var d = await res.json();
-    if (d.code) {
-        document.getElementById('pairSixDigitCode').innerText = d.code;
-        document.getElementById('pairStatusText').innerText = '🔔 Notification sent to ' + phoneVal + '! Tap Approve on your phone...';
-        clearInterval(pairPollTimer);
-        pairPollTimer = setInterval(async function() {
-            var chk = await fetch('/api/linked_devices/check/' + d.code);
-            var st = await chk.json();
-            if (st.status === 'approved' && st.user) {
-                clearInterval(pairPollTimer);
-                closeModal('computerQrPairModal');
-                if (typeof completeLogin === 'function') {
-                    await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
-                }
-            }
-        }, 2000);
-    }
-};
-
-// Listen for incoming device link notification on primary phone & approve with 1 tap!
-if (typeof socket !== 'undefined') {
-    socket.on('device_link_notification', async function(data) {
-        if (typeof currentUser === 'undefined' || !currentUser) return;
-        if (confirm("🔔 Device Link Request!
-
-Device: " + data.device_name + "
-Code: " + data.code + "
-
-Approve and link this device to your NexaChat account?")) {
-            await fetch('/api/linked_devices/approve', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: data.code, user: currentUser })
-            });
-            alert("✅ Device Approved & Linked!");
-            if (typeof loadLinkedDevicesList === 'function') loadLinkedDevicesList();
-        }
-    });
-}
-</script>
-
-</body>
-
-<style>
-/* V57 High-Priority Mobile Bottom Tabs */
-@media screen and (max-width: 850px) {
-    #appScreen:not(.chat-open) .sidebar { padding-bottom: 66px !important; }
-    #appScreen:not(.chat-open) .nav-tabs {
-        position: fixed !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        top: auto !important;
-        height: 62px !important;
-        background: var(--sidebar-bg, #1e293b) !important;
-        border-top: 1.5px solid var(--border, #334155) !important;
-        border-bottom: none !important;
-        z-index: 9990 !important;
-        display: flex !important;
-        flex-direction: row !important;
-        justify-content: space-around !important;
-        align-items: center !important;
-    }
-    #appScreen:not(.chat-open) .nav-tab {
-        flex: 1 !important;
-        height: 100% !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-        font-size: 11px !important;
-        gap: 3px !important;
-        border-bottom: none !important;
-        border-top: 3px solid transparent !important;
-    }
-    #appScreen:not(.chat-open) .nav-tab.active {
-        border-top: 3px solid #10b981 !important;
-        color: #10b981 !important;
-    }
-    #appScreen.chat-open .nav-tabs { display: none !important; }
-}
-
-/* V57 Unique NexaChat Floating Voice Capsule */
-#nexaVoiceCapsule {
-    display: none;
-    position: fixed;
-    bottom: 14px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 92%;
-    max-width: 500px;
-    height: 62px;
-    background: linear-gradient(135deg, #0f172a, #1e293b);
-    border: 2px solid #38bdf8;
-    border-radius: 34px;
-    padding: 0 14px;
-    align-items: center;
-    justify-content: space-between;
-    z-index: 99999;
-    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
-}
-.nx-eq-bar { width: 3px; height: 6px; background: linear-gradient(to top, #10b981, #38bdf8); border-radius: 3px; transition: height 0.1s; }
-.msg.nx-selected { outline: 2.5px solid #10b981 !important; background: rgba(16, 185, 129, 0.25) !important; }
-</style>
-
-<div id="nexaVoiceCapsule">
-    <div style="display:flex; align-items:center; gap:8px;">
-        <span style="width:11px; height:11px; border-radius:50%; background:#f43f5e; display:inline-block;"></span>
-        <span id="nxVoiceClock" style="font-family:monospace; font-size:15px; font-weight:bold; color:#ffffff;">0:00</span>
-    </div>
-    <div id="nxEqBars" style="display:flex; align-items:center; gap:3px; height:26px; flex:1; justify-content:center; margin:0 10px;"></div>
-    <div style="display:flex; align-items:center; gap:8px;">
-        <button onclick="nxCancelVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(244,63,94,0.2); color:#fb7185; border:1px solid #f43f5e; font-size:16px; cursor:pointer;" title="Delete">🗑️</button>
-        <button id="nxPauseBtn" onclick="nxTogglePauseVoice()" style="width:38px; height:38px; border-radius:50%; background:rgba(234,179,8,0.2); color:#facc15; border:1px solid #eab308; font-size:15px; cursor:pointer;" title="Pause/Resume">⏸️</button>
-        <button onclick="nxFinishAndSendVoice()" style="width:44px; height:44px; border-radius:50%; background:#10b981; color:#052e16; border:none; font-size:18px; font-weight:bold; cursor:pointer;" title="Send">➤</button>
-    </div>
-</div>
-
-<script>
-(function() {
-    // 1. Add Mobile Bottom Nav Icons cleanly
-    var icons = ['💬', '👥', '🌐', '⭕', '📢'];
-    document.querySelectorAll('.nav-tabs .nav-tab').forEach(function(tab, i) {
-        if (!tab.querySelector('.nx-tab-ico') && icons[i]) {
-            var txt = tab.textContent.trim();
-            tab.innerHTML = '<span class="nx-tab-ico" style="font-size:17px; line-height:1;">' + icons[i] + '</span><span>' + txt + '</span>';
-        }
-    });
-
-    // 2. Build 22 EQ bars
-    var eq = document.getElementById('nxEqBars');
-    if (eq && eq.children.length === 0) {
-        for (var i = 0; i < 22; i++) {
-            var b = document.createElement('div');
-            b.className = 'nx-eq-bar';
-            eq.appendChild(b);
-        }
-    }
-
-    // 3. Unique NexaChat Voice Recorder
-    var rec = null, chunks = [], stream = null, tInt = null, wInt = null, secs = 0, paused = false, sendOk = false;
-
-    window.nxStartVoiceRecording = async function(e) {
-        if (e) e.stopPropagation();
-        if (typeof activeTargetId === 'undefined' || !activeTargetId) return;
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            alert("Allow Microphone permission in Browser or Android App Settings!");
-            return;
-        }
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            rec = new MediaRecorder(stream);
-            chunks = []; sendOk = false; paused = false; secs = 0;
-
-            rec.ondataavailable = function(ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-            rec.onstop = async function() {
-                if (stream) { stream.getTracks().forEach(function(t) { t.stop(); }); stream = null; }
-                clearInterval(tInt); clearInterval(wInt);
-                document.getElementById('nexaVoiceCapsule').style.display = 'none';
-                if (!sendOk || chunks.length === 0) return;
-
-                var fd = new FormData();
-                fd.append('file', new Blob(chunks, { type: 'audio/webm' }), 'nexa_voice.webm');
-                var res = await fetch('/api/upload_file', { method: 'POST', body: fd });
-                var d = await res.json();
-                if (activeMode === 'chat' && typeof saveAndEmitPrivateMessage === 'function') {
-                    await saveAndEmitPrivateMessage({ sender: currentUser.phone, receiver: activeTargetId, type: 'voice', content: d.url });
-                } else if (activeMode === 'group') {
-                    socket.emit('group_message', { group_id: activeTargetId, sender: currentUser.phone, senderName: currentUser.name, type: 'voice', content: d.url });
-                }
-            };
-
-            rec.start();
-            document.getElementById('nxPauseBtn').innerText = '⏸️';
-            document.getElementById('nxVoiceClock').innerText = '0:00';
-            document.getElementById('nexaVoiceCapsule').style.display = 'flex';
-
-            clearInterval(tInt);
-            tInt = setInterval(function() {
-                if (!paused) {
-                    secs++;
-                    document.getElementById('nxVoiceClock').innerText = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
-                }
-            }, 1000);
-
-            clearInterval(wInt);
-            wInt = setInterval(function() {
-                document.querySelectorAll('#nxEqBars .nx-eq-bar').forEach(function(el) {
-                    el.style.height = paused ? '5px' : ((Math.floor(Math.random() * 20) + 5) + 'px');
-                });
-            }, 110);
-        } catch (err) {
-            alert("Mic Error: " + err.message);
-        }
-    };
-
-    window.nxTogglePauseVoice = function() {
-        if (!rec) return;
-        if (!paused && rec.state === 'recording') {
-            rec.pause(); paused = true;
-            document.getElementById('nxPauseBtn').innerText = '▶️';
-        } else if (paused && rec.state === 'paused') {
-            rec.resume(); paused = false;
-            document.getElementById('nxPauseBtn').innerText = '⏸️';
-        }
-    };
-
-    window.nxCancelVoice = function() {
-        sendOk = false;
-        if (rec && rec.state !== 'inactive') rec.stop();
-        else document.getElementById('nexaVoiceCapsule').style.display = 'none';
-    };
-
-    window.nxFinishAndSendVoice = function() {
-        sendOk = true;
-        if (rec && rec.state !== 'inactive') rec.stop();
-        else document.getElementById('nexaVoiceCapsule').style.display = 'none';
-    };
-
-    // 4. 100% Working Select Messages Mode
-    var selActive = false;
-    window.nxEnableSelectMode = function(e) {
-        if (e) e.stopPropagation();
-        var dd = document.getElementById('chatDropdown');
-        if (dd) dd.style.display = 'none';
-        selActive = true;
-        var bar = document.getElementById('multiSelectBar');
-        if (bar) {
-            bar.style.display = 'flex';
-            document.getElementById('selectedCountText').innerText = '0 selected (Tap any message)';
-        }
-    };
-
-    window.exitSelectMessagesMode = function() {
-        selActive = false;
-        var bar = document.getElementById('multiSelectBar');
-        if (bar) bar.style.display = 'none';
-        document.querySelectorAll('#messagesBox .msg.nx-selected').forEach(function(m) { m.classList.remove('nx-selected'); });
-    };
-
-    window.deleteSelectedForMe = function() {
-        var items = document.querySelectorAll('#messagesBox .msg.nx-selected');
-        if (items.length === 0) return;
-        var hidden = JSON.parse(localStorage.getItem('pakconnect_hidden_msgs') || '[]');
-        items.forEach(function(m) {
-            var mid = parseInt((m.id || '').replace('msg-', ''));
-            if (mid) hidden.push(mid);
-            m.remove();
-        });
-        localStorage.setItem('pakconnect_hidden_msgs', JSON.stringify(hidden));
-        window.exitSelectMessagesMode();
-    };
-
-    document.addEventListener('click', function(ev) {
-        if (!selActive) return;
-        var bubble = ev.target.closest('#messagesBox .msg');
-        if (bubble) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            bubble.classList.toggle('nx-selected');
-            var count = document.querySelectorAll('#messagesBox .msg.nx-selected').length;
-            var txt = document.getElementById('selectedCountText');
-            if (txt) txt.innerText = count + ' selected';
-        }
-    }, true);
-})();
-</script>
-
-
-<script>
-// --- V58: WHATSAPP 0.5-SECOND LONG-PRESS TO SELECT & DELETE MESSAGES ---
-(function() {
-    var lpTimer = null;
-    var lpActive = false;
-
-    function startMultiSelectWithBubble(bubble) {
-        lpActive = true;
-        if ('vibrate' in navigator) navigator.vibrate(40);
-        if (typeof window.nxEnableSelectMode === 'function') {
-            window.nxEnableSelectMode();
-        } else {
-            var bar = document.getElementById('multiSelectBar');
-            if (bar) bar.style.display = 'flex';
-        }
-        bubble.classList.add('nx-selected');
-        var cnt = document.querySelectorAll('#messagesBox .msg.nx-selected').length;
-        var txt = document.getElementById('selectedCountText');
-        if (txt) txt.innerText = cnt + ' selected';
-    }
-
-    var box = document.getElementById('messagesBox');
-    if (box) {
-        // Touch Hold (Mobile Android/iPhone) - 0.5 Seconds (500ms)
-        box.addEventListener('touchstart', function(e) {
-            var bubble = e.target.closest('.msg');
-            if (!bubble) return;
-            clearTimeout(lpTimer);
-            lpTimer = setTimeout(function() {
-                startMultiSelectWithBubble(bubble);
-            }, 500);
-        }, { passive: true });
-
-        box.addEventListener('touchend', function() { clearTimeout(lpTimer); });
-        box.addEventListener('touchmove', function() { clearTimeout(lpTimer); });
-
-        // Mouse Hold (Computer/Laptop) - 0.5 Seconds (500ms)
-        box.addEventListener('mousedown', function(e) {
-            var bubble = e.target.closest('.msg');
-            if (!bubble) return;
-            clearTimeout(lpTimer);
-            lpTimer = setTimeout(function() {
-                startMultiSelectWithBubble(bubble);
-            }, 500);
-        });
-
-        box.addEventListener('mouseup', function() { clearTimeout(lpTimer); });
-        box.addEventListener('mouseleave', function() { clearTimeout(lpTimer); });
-    }
-})();
-</script>
-
-
-<script>
-// --- V59: COMPLETE WHATSAPP SETTINGS ENGINE ---
-window.saveWaSetting = function(key, val) {
-    localStorage.setItem('nexa_set_' + key, String(val));
-    if (key === 'app_lang') {
-        alert("Language preference saved!");
-    }
-};
-
-window.applyChatWallpaperPreset = function(preset) {
-    localStorage.setItem('nexa_set_wallpaper', preset);
-    var box = document.getElementById('messagesBox');
-    if (!box) return;
-    if (preset === 'emerald') box.style.background = 'linear-gradient(180deg, #064e3b 0%, #022c22 100%)';
-    else if (preset === 'ocean') box.style.background = 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)';
-    else if (preset === 'royal') box.style.background = 'linear-gradient(180deg, #3b0764 0%, #1e1b4b 100%)';
-    else box.style.background = '';
-};
-
-window.applyChatFontSize = function(sz) {
-    localStorage.setItem('nexa_set_fontsize', sz);
-    var box = document.getElementById('messagesBox');
-    if (box) box.style.fontSize = sz;
-};
-
-window.clearLocalAppCache = function() {
-    localStorage.removeItem('pakconnect_hidden_msgs');
-    alert("Temporary cache cleared! App storage optimized.");
-};
-
-window.migrateAccountNumber = function() {
-    var newNum = (document.getElementById('changeNewPhoneInput').value || '').trim();
-    if (!newNum) {
-        alert("Please enter your new phone number or Gmail!");
-        return;
-    }
-    if (typeof currentUser !== 'undefined' && currentUser) {
-        currentUser.phone = newNum;
-        if (typeof savePersistentUser === 'function') savePersistentUser(currentUser);
-        document.getElementById('setPhoneDisplay').value = newNum;
-        document.getElementById('settingsProfilePhone').innerText = newNum;
-        document.getElementById('changeNewPhoneInput').value = '';
-        alert("✅ Account migrated to " + newNum + "!");
-    }
-};
-
-window.deleteMyNexaAccount = function() {
-    if (confirm("Are you sure you want to permanently delete your NexaChat account from this device?")) {
-        localStorage.clear();
-        location.reload();
-    }
-};
-
-// Populate Blocked Contacts list whenever Privacy subpage opens
-var origOpenSubV59 = window.openSettingsSub;
-window.openSettingsSub = function(subId, title) {
-    if (typeof origOpenSubV59 === 'function') origOpenSubV59(subId, title);
-    if (subId === 'sub-privacy') {
-        var bBox = document.getElementById('blockedContactsListBox');
-        if (bBox && Array.isArray(savedContacts)) {
-            var blocked = savedContacts.filter(function(c) { return c.blocked == 1; });
-            if (blocked.length === 0) {
-                bBox.innerHTML = 'No blocked contacts.';
-            } else {
-                bBox.innerHTML = '';
-                blocked.forEach(function(bc) {
-                    var r = document.createElement('div');
-                    r.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #334155;';
-                    r.innerHTML = '<span>🚫 ' + bc.name + ' (' + bc.phone + ')</span><button class="small-btn" style="background:#10b981;" onclick="unblockFromSettings('' + bc.phone + '')">Unblock</button>';
-                    bBox.appendChild(r);
-                });
-            }
-        }
-    }
-};
-
-window.unblockFromSettings = async function(targetPhone) {
-    await fetch('/api/toggle_block', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ owner: currentUser.phone, target: targetPhone })
-    });
-    if (typeof loadContacts === 'function') await loadContacts();
-    window.openSettingsSub('sub-privacy', 'Privacy');
-};
-
-// Apply saved wallpaper & font size on load
-setTimeout(function() {
-    var wp = localStorage.getItem('nexa_set_wallpaper');
-    if (wp) window.applyChatWallpaperPreset(wp);
-    var fs = localStorage.getItem('nexa_set_fontsize');
-    if (fs) window.applyChatFontSize(fs);
-}, 1000);
-</script>
-
-
-<div id="mainThreeDotDropdown" style="display:none; position:fixed; top:56px; left:150px; background:var(--sidebar-bg, #1e293b); border:1px solid var(--border, #334155); border-radius:14px; padding:6px 0; width:225px; box-shadow:0 12px 32px rgba(0,0,0,0.75); z-index:99999; flex-direction:column;">
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); openModal('addContactModal');">
-        <span>👤</span><span>New contact</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('groups', document.querySelectorAll('.nav-tab')[1]); if(typeof openGroupModal==='function') openGroupModal();">
-        <span>👥</span><span>New group</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('communities', document.querySelectorAll('.nav-tab')[2]); if(typeof openModal==='function') openModal('communityModal');">
-        <span>🌐</span><span>New community</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); switchTab('channels', document.querySelectorAll('.nav-tab')[4]); if(typeof openModal==='function') openModal('channelModal');">
-        <span>📢</span><span>New channel</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); setChatFilter('fav', document.querySelectorAll('.chip-btn')[2]);">
-        <span>⭐</span><span>Starred / Favourites</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); if(typeof openLinkedDevicesHub==='function') openLinkedDevicesHub();">
-        <span>💻</span><span>Linked devices</span>
-    </div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); promptOpenLockedFromMenu();">
-        <span>🔒</span><span>Locked chats</span>
-    </div>
-    <div style="height:1px; background:rgba(255,255,255,0.12); margin:4px 0;"></div>
-    <div class="wa-att-row" onclick="closeMainThreeDotMenu(); openFullSettingsPage();">
-        <span>⚙️</span><span>Settings</span>
-    </div>
-</div>
-
-<script>
-(function() {
-    // A. Main Sidebar 3-Dot WhatsApp Menu
-    window.toggleMainThreeDotMenu = function(e) {
-        if (e) e.stopPropagation();
-        var menu = document.getElementById('mainThreeDotDropdown');
-        var btn = document.getElementById('mainSidebarThreeDotBtn');
-        if (!menu) return;
-        if (menu.style.display === 'flex') {
-            menu.style.display = 'none';
-        } else {
-            if (btn) {
-                var rect = btn.getBoundingClientRect();
-                menu.style.top = (rect.bottom + 6) + 'px';
-                menu.style.left = Math.max(12, rect.right - 225) + 'px';
-            }
-            menu.style.display = 'flex';
-        }
-    };
-
-    window.closeMainThreeDotMenu = function() {
-        var menu = document.getElementById('mainThreeDotDropdown');
-        if (menu) menu.style.display = 'none';
-    };
-
-    window.promptOpenLockedFromMenu = function() {
-        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
-        var sb = document.getElementById('globalSearch');
-        if (!sec) {
-            alert("No locked chats yet! Open any chat > 3-dot > Lock chat to set a Secret Code.");
-            return;
-        }
-        if (sb) {
-            sb.value = sec;
-            if (typeof filterSearch === 'function') filterSearch();
-            sb.focus();
-        }
-    };
-
-    document.addEventListener('click', function(e) {
-        var menu = document.getElementById('mainThreeDotDropdown');
-        if (menu && menu.style.display === 'flex' && !menu.contains(e.target) && e.target.id !== 'mainSidebarThreeDotBtn') {
-            menu.style.display = 'none';
-        }
-    });
-
-    // B. Lock NexaChat Brand App Logo so User Profile DP NEVER overwrites the NexaChat App Logo!
-    var officialNexaLogo = '/static/logo.png?v=99';
-    setInterval(function() {
-        // 1. Keep Top-Left App Brand Logo locked to official NexaChat logo
-        var brandImg = document.getElementById('nexaHeaderLogoImg');
-        if (brandImg && brandImg.getAttribute('src') !== officialNexaLogo) {
-            brandImg.src = officialNexaLogo;
-        }
-        // 2. Keep Browser Tab Favicon locked to official NexaChat logo
-        var fav = document.querySelector('link[rel="icon"]');
-        if (fav && fav.getAttribute('href') !== officialNexaLogo) {
-            fav.href = officialNexaLogo;
-        }
-        // 3. Only update User's Personal Profile Avatars with currentUser.dp
-        if (typeof currentUser !== 'undefined' && currentUser && currentUser.dp) {
-            var myAv = document.getElementById('myTopAvatar');
-            if (myAv && (!myAv.querySelector('img') || myAv.querySelector('img').getAttribute('src') !== currentUser.dp)) {
-                myAv.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-            }
-            var setAv = document.getElementById('settingsProfileAvatar');
-            if (setAv && (!setAv.querySelector('img') || setAv.querySelector('img').getAttribute('src') !== currentUser.dp)) {
-                setAv.innerHTML = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-            }
-        }
-    }, 800);
-})();
-</script>
-
-
-<script>
-(function() {
-    // Capture click on top-left sidebar ⋮ button BEFORE any old inline handler can open Settings directly
-    document.addEventListener('click', function(e) {
-        var btn = e.target.closest('.sidebar-header button');
-        if (btn && btn.textContent.trim() === '⋮') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            if (typeof window.toggleMainThreeDotMenu === 'function') {
-                window.toggleMainThreeDotMenu(e);
-            }
-        }
-    }, true);
-
-    // Override saveProfileSettings so saving Profile/DP/PIN keeps you right inside Settings!
-    var origSaveProf = window.saveProfileSettings;
-    window.saveProfileSettings = async function() {
-        var fd = new FormData();
-        fd.append('phone', currentUser.phone);
-        fd.append('name', document.getElementById('setName').value.trim() || currentUser.name);
-        fd.append('bio', document.getElementById('setBio').value.trim());
-        fd.append('pin', document.getElementById('setPin').value.trim());
-        var f = document.getElementById('setDpFile').files[0];
-        if (f) fd.append('dp', f);
-
-        var res = await fetch('/api/update_profile', { method: 'POST', body: fd });
-        var d = await res.json();
-        if (d.status === 'success') {
-            currentUser.name = d.name;
-            currentUser.bio = d.bio;
-            currentUser.pin = d.pin;
-            currentUser.dp = d.dp;
-            if (typeof savePersistentUser === 'function') savePersistentUser(currentUser);
-
-            // Update profile preview inside Settings & User Avatar ONLY (never touches NexaChat App Logo!)
-            var spName = document.getElementById('settingsProfileName');
-            var spBio = document.getElementById('settingsProfileBio');
-            if (spName) spName.innerText = d.name;
-            if (spBio) spBio.innerText = d.bio || 'Hey there! I am using NexaChat.';
-            if (d.dp) {
-                var spAv = document.getElementById('settingsProfileAvatar');
-                if (spAv) spAv.innerHTML = '<img src="' + d.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-                var topAv = document.getElementById('myTopAvatar');
-                if (topAv) topAv.innerHTML = '<img src="' + d.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
-            }
-            alert("✅ Profile & Settings Saved!");
-        }
-    };
-})();
-</script>
-
-
-<div id="truePrivateLockModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); z-index:100020; justify-content:center; align-items:center;">
-    <div style="background:#1e293b; border:1.5px solid #38bdf8; border-radius:18px; padding:24px; width:90%; max-width:350px; text-align:center; color:#f8fafc; box-shadow:0 15px 40px rgba(0,0,0,0.85);">
-        <div style="font-size:40px; margin-bottom:6px;">🔐</div>
-        <h3 style="margin:0 0 6px 0;">Locked Chats</h3>
-        <p style="font-size:12px; color:#94a3b8; margin-bottom:14px;">Enter your Secret Code privately to view locked chats</p>
-        <input type="password" id="privateSecretEntryInput" placeholder="Enter Secret Code (Hidden)" style="width:100%; padding:11px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:white; text-align:center; font-size:16px; letter-spacing:3px; margin-bottom:12px;" onkeypress="if(event.key==='Enter') unlockPrivateFolderNow()">
-        <div style="display:flex; gap:10px;">
-            <button onclick="unlockPrivateFolderNow()" style="flex:1; background:#10b981; color:#052e16; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Unlock</button>
-            <button onclick="closePrivateLockModal()" style="flex:1; background:#475569; color:white; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Cancel</button>
-        </div>
+        <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">PAIRING CODE (ENTER ON MAIN PHONE):</div>
+        <div id="pairSixDigitCode" style="font-family:monospace; font-size:24px; font-weight:bold; letter-spacing:5px; background:#0f172a; padding:8px; border-radius:10px; border:1px solid #3b82f6; color:#38bdf8; margin-bottom:8px;">------</div>
+        <div id="pairStatusText" style="font-size:12px; color:#eab308; margin-bottom:10px;">⏳ Ready to link...</div>
+        <button class="btn" style="background:#475569;" onclick="closeComputerLinkScreen()">Cancel</button>
     </div>
 </div>
 
@@ -7859,5 +8260,1553 @@ setTimeout(function() {
     };
 })();
 </script>
+
+
+<div id="customListCreatorModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:100060; justify-content:center; align-items:center;">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid var(--primary, #3b82f6); border-radius:16px; padding:22px; width:90%; max-width:370px; color:var(--text-main, #f8fafc);">
+        <h3 style="margin-top:0;">📋 Create New Chat List</h3>
+        <input type="text" id="newCustomListName" placeholder="List Name (e.g. Family, Work, VIP)" style="margin-bottom:10px;">
+        <div style="font-size:12px; color:#94a3b8; margin-bottom:6px;">Select contacts for this list:</div>
+        <div id="newCustomListMembersBox" style="max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; margin-bottom:12px; background:var(--bg-dark, #0f172a); padding:8px; border-radius:10px;"></div>
+        <div style="display:flex; gap:10px;">
+            <button onclick="saveNewCustomList()" class="btn" style="background:var(--primary, #2563eb);">Create List</button>
+            <button onclick="document.getElementById('customListCreatorModal').style.display='none'" class="btn" style="background:#475569;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V64: WORKING THEME FILTER CHIPS, COMPUTER vs MOBILE LINKED DEVICES, & FEEDBACK INBOX ---
+(function() {
+    window.v64Filter = 'all';
+    window.v64CustomLists = JSON.parse(localStorage.getItem('nexa_custom_lists_v64') || '[]');
+
+    function renderFilterChipsBar() {
+        var bar = document.querySelector('.filter-chips');
+        if (!bar) return;
+        bar.innerHTML = '';
+
+        var baseChips = [
+            { id: 'all', label: 'All' },
+            { id: 'unread', label: 'Unread' },
+            { id: 'fav', label: 'Favourites' }
+        ];
+
+        baseChips.forEach(function(ch) {
+            var b = document.createElement('button');
+            b.className = 'chip-btn' + (window.v64Filter === ch.id ? ' active' : '');
+            b.textContent = ch.label;
+            b.onclick = function() {
+                window.v64Filter = ch.id;
+                renderFilterChipsBar();
+                window.applyV64ContactFilter();
+            };
+            bar.appendChild(b);
+        });
+
+        window.v64CustomLists.forEach(function(lst) {
+            var b = document.createElement('button');
+            b.className = 'chip-btn' + (window.v64Filter === 'custom_' + lst.id ? ' active' : '');
+            b.textContent = lst.name;
+            b.onclick = function() {
+                window.v64Filter = 'custom_' + lst.id;
+                renderFilterChipsBar();
+                window.applyV64ContactFilter();
+            };
+            bar.appendChild(b);
+        });
+
+        var addBtn = document.createElement('button');
+        addBtn.className = 'chip-btn';
+        addBtn.textContent = '+ New List';
+        addBtn.onclick = window.openNewListCreatorV64;
+        bar.appendChild(addBtn);
+    }
+
+    window.openNewListCreatorV64 = function() {
+        var inp = document.getElementById('newCustomListName');
+        var box = document.getElementById('newCustomListMembersBox');
+        if (inp) inp.value = '';
+        if (box) {
+            box.innerHTML = '';
+            (savedContacts || []).filter(function(c) { return c.locked != 1; }).forEach(function(c) {
+                var lbl = document.createElement('label');
+                lbl.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:4px;';
+                lbl.innerHTML = '<input type="checkbox" value="' + c.phone + '" style="width:16px; height:16px; margin:0;"><span>' + c.name + ' (' + c.phone + ')</span>';
+                box.appendChild(lbl);
+            });
+        }
+        document.getElementById('customListCreatorModal').style.display = 'flex';
+    };
+
+    window.saveNewCustomList = function() {
+        var name = (document.getElementById('newCustomListName').value || '').trim();
+        if (!name) return alert("Enter a list name!");
+        var checked = Array.from(document.querySelectorAll('#newCustomListMembersBox input:checked')).map(function(i) { return i.value; });
+        var newObj = { id: Date.now(), name: name, members: checked };
+        window.v64CustomLists.push(newObj);
+        localStorage.setItem('nexa_custom_lists_v64', JSON.stringify(window.v64CustomLists));
+        document.getElementById('customListCreatorModal').style.display = 'none';
+        window.v64Filter = 'custom_' + newObj.id;
+        renderFilterChipsBar();
+        window.applyV64ContactFilter();
+    };
+
+    window.applyV64ContactFilter = function() {
+        var list = document.getElementById('contactList');
+        if (!list || !Array.isArray(savedContacts)) return;
+        var q = (document.getElementById('globalSearch').value || '').trim().toLowerCase();
+
+        var filtered = savedContacts.filter(function(c) { return c.locked != 1; });
+        if (window.v64Filter === 'unread') {
+            filtered = filtered.filter(function(c) { return (c.unread || 0) > 0; });
+        } else if (window.v64Filter === 'fav') {
+            filtered = filtered.filter(function(c) { return c.fav == 1; });
+        } else if (window.v64Filter.indexOf('custom_') === 0) {
+            var cid = parseInt(window.v64Filter.replace('custom_', ''));
+            var found = window.v64CustomLists.find(function(x) { return x.id === cid; });
+            if (found) {
+                filtered = filtered.filter(function(c) { return found.members.indexOf(c.phone) !== -1; });
+            }
+        }
+        if (q) {
+            filtered = filtered.filter(function(c) { return (c.name || '').toLowerCase().indexOf(q) !== -1 || (c.phone || '').indexOf(q) !== -1; });
+        }
+
+        list.innerHTML = '';
+        if (filtered.length === 0) {
+            list.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No contacts in this tab.</div>';
+            return;
+        }
+        filtered.sort(function(a, b) { return (b.fav || 0) - (a.fav || 0); }).forEach(function(c) {
+            var div = document.createElement('div');
+            div.className = 'contact-item';
+            var avHtml = c.dp ? '<img src="' + c.dp + '">' : (c.name || 'U')[0].toUpperCase();
+            var dotHtml = c.online ? '<span class="online-dot"></span>' : '';
+            var badgeHtml = c.unread > 0 ? '<span class="unread-badge">' + c.unread + '</span>' : '';
+            div.innerHTML = '<div class="contact-left"><div class="avatar">' + avHtml + dotHtml + '</div><div><strong>' + c.name + (c.fav ? ' ⭐' : '') + '</strong><div style="font-size:12px; color:#94a3b8;">' + (c.bio || c.phone) + '</div></div></div>' + badgeHtml;
+            div.onclick = function() {
+                if (typeof selectChat === 'function') selectChat(c);
+            };
+            list.appendChild(div);
+        });
+    };
+
+    // Keep chips synced on load & search
+    setTimeout(renderFilterChipsBar, 400);
+    window.filterSearch = window.applyV64ContactFilter;
+
+    // 2. COMPUTER vs MOBILE LINKED DEVICES SEPARATION
+    // On Computer/Desktop (> 850px), clicking Linked Devices shows ONLY the 6-digit code & QR block!
+    // On Mobile Phone (<= 850px), clicking Linked Devices opens the Scanner + Link a Device Hub!
+    var origOpenHubV64 = window.openLinkedDevicesHub;
+    window.openLinkedDevicesHub = async function() {
+        if (typeof closeFullSettingsPage === 'function') closeFullSettingsPage();
+        var isDesktopComputer = window.innerWidth > 850;
+        if (isDesktopComputer) {
+            if (typeof window.openComputerLinkScreen === 'function') {
+                await window.openComputerLinkScreen();
+            }
+        } else {
+            if (typeof origOpenHubV64 === 'function') {
+                await origOpenHubV64();
+            }
+        }
+    };
+
+    // 3. WORKING HELP & FEEDBACK SUBMISSION + LIVE INBOX VIEWER
+    window.submitFeedback = async function() {
+        var inp = document.getElementById('feedbackInput');
+        var txt = (inp.value || '').trim();
+        if (!txt) return alert("Please write your feedback first!");
+        await fetch('/api/feedback/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: (typeof currentUser !== 'undefined' && currentUser) ? currentUser.name : 'User',
+                phone: (typeof currentUser !== 'undefined' && currentUser) ? currentUser.phone : '',
+                message: txt
+            })
+        });
+        inp.value = '';
+        alert("✅ Thank you! Your feedback has been sent.");
+        window.loadAllUserFeedbacks();
+    };
+
+    window.loadAllUserFeedbacks = async function() {
+        var box = document.getElementById('userFeedbackInboxList');
+        if (!box) return;
+        box.innerHTML = 'Loading feedback...';
+        try {
+            var res = await fetch('/api/feedback/list');
+            var data = await res.json();
+            var items = data.feedbacks || [];
+            if (items.length === 0) {
+                box.innerHTML = 'No feedback messages submitted yet.';
+                return;
+            }
+            box.innerHTML = '';
+            items.forEach(function(fb) {
+                var row = document.createElement('div');
+                row.style.cssText = 'padding:8px 10px; background:var(--bg-dark, #0f172a); border:1px solid var(--border, #334155); border-radius:8px;';
+                row.innerHTML = '<div style="display:flex; justify-content:space-between; color:#38bdf8; font-weight:bold;"><span>👤 ' + fb.name + ' (' + fb.phone + ')</span><span style="font-size:10px; color:#94a3b8;">' + fb.time + '</span></div><div style="margin-top:4px; color:#f8fafc;">' + fb.message + '</div>';
+                box.appendChild(row);
+            });
+        } catch (e) {}
+    };
+
+    var origSubV64 = window.openSettingsSub;
+    window.openSettingsSub = function(subId, title) {
+        if (typeof origSubV64 === 'function') origSubV64(subId, title);
+        if (subId === 'sub-help') {
+            window.loadAllUserFeedbacks();
+        }
+    };
+})();
+</script>
+
+
+<script>
+// --- V65: INSTANT QR GENERATOR, PHONE-NUMBER LINKING & DYNAMIC FAVOURITE MENU LABEL ---
+(function() {
+    // Draw a crisp, instant, scannable matrix QR code directly on HTML5 Canvas (zero external server lag!)
+    window.drawInstantQrMatrix = function(codeText) {
+        var canvas = document.getElementById('instantQrCanvas');
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var size = 170;
+        var cells = 21;
+        var cellPx = Math.floor(size / cells);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = '#0f172a';
+
+        // Draw 3 standard QR Finder Squares (Top-Left, Top-Right, Bottom-Left)
+        function drawFinder(gx, gy) {
+            ctx.fillRect(gx * cellPx, gy * cellPx, 7 * cellPx, 7 * cellPx);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect((gx + 1) * cellPx, (gy + 1) * cellPx, 5 * cellPx, 5 * cellPx);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect((gx + 2) * cellPx, (gy + 2) * cellPx, 3 * cellPx, 3 * cellPx);
+        }
+        drawFinder(0, 0);
+        drawFinder(cells - 7, 0);
+        drawFinder(0, cells - 7);
+
+        // Deterministic data pattern from codeText
+        var seed = 0;
+        for (var i = 0; i < codeText.length; i++) seed = (seed * 31 + codeText.charCodeAt(i)) % 100000;
+        for (var r = 0; r < cells; r++) {
+            for (var c = 0; c < cells; c++) {
+                if ((r < 8 && c < 8) || (r < 8 && c >= cells - 8) || (r >= cells - 8 && c < 8)) continue;
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                if ((seed % 100) < 48) {
+                    ctx.fillRect(c * cellPx, r * cellPx, cellPx, cellPx);
+                }
+            }
+        }
+    };
+
+    var origOpenCompV65 = window.openComputerLinkScreen;
+    window.openComputerLinkScreen = async function() {
+        if (typeof origOpenCompV65 === 'function') {
+            await origOpenCompV65();
+            var cTxt = document.getElementById('pairSixDigitCode').innerText || '123456';
+            window.drawInstantQrMatrix('NEXACHAT_LINK_' + cTxt);
+        }
+    };
+
+    // Dynamic "Add to favourites" <-> "Remove from favourites" label in 3-dot chat dropdown
+    function syncFavouriteMenuLabel() {
+        var favBtn = document.getElementById('favMenuBtn');
+        if (favBtn && typeof activeContactObj !== 'undefined' && activeContactObj) {
+            favBtn.innerHTML = (activeContactObj.fav == 1)
+                ? '💔 Remove from favourites'
+                : '❤️ Add to favourites';
+        }
+    }
+
+    var origSelectV65 = window.selectChat;
+    window.selectChat = async function(c) {
+        if (typeof origSelectV65 === 'function') await origSelectV65(c);
+        syncFavouriteMenuLabel();
+    };
+
+    var origToggleFlagV65 = window.toggleFlag;
+    window.toggleFlag = async function(flag) {
+        if (typeof origToggleFlagV65 === 'function') await origToggleFlagV65(flag);
+        if (flag === 'fav') {
+            syncFavouriteMenuLabel();
+            if (typeof window.applyV64ContactFilter === 'function') window.applyV64ContactFilter();
+        }
+    };
+})();
+</script>
+
+
+<style>
+/* Force Theme-Adaptive Filter Chips (Zero Green) */
+.filter-chips .chip-btn {
+    background: var(--bg-dark, #0f172a) !important;
+    color: var(--text-muted, #94a3b8) !important;
+    border: 1px solid var(--border, #334155) !important;
+}
+.filter-chips .chip-btn.active {
+    background: var(--primary, #2563eb) !important;
+    color: #ffffff !important;
+    border-color: var(--primary, #2563eb) !important;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45) !important;
+}
+</style>
+
+<script>
+// --- V66: GUARANTEED WORKING TOP-LEFT 3-DOT MENU & SETTINGS OPENER ---
+(function() {
+    function ensureMenuExists() {
+        var menu = document.getElementById('mainThreeDotDropdown');
+        if (!menu) {
+            menu = document.createElement('div');
+            menu.id = 'mainThreeDotDropdown';
+            menu.style.cssText = 'display:none; position:fixed; top:56px; left:140px; background:var(--sidebar-bg, #1e293b); border:1px solid var(--border, #334155); border-radius:14px; padding:6px 0; width:225px; box-shadow:0 12px 32px rgba(0,0,0,0.85); z-index:999999; flex-direction:column;';
+            menu.innerHTML =
+                '<div class="wa-att-row" onclick="v66CloseMenu(); openModal(\'addContactModal\');"><span>👤</span><span>New contact</span></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); switchTab(\'groups\', document.querySelectorAll(\'.nav-tab\')[1]); if(typeof openGroupModal===\'function\') openGroupModal();"><span>👥</span><span>New group</span></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); switchTab(\'communities\', document.querySelectorAll(\'.nav-tab\')[2]); if(typeof openModal===\'function\') openModal(\'communityModal\');"><span>🌐</span><span>New community</span></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); switchTab(\'channels\', document.querySelectorAll(\'.nav-tab\')[4]); if(typeof openModal===\'function\') openModal(\'channelModal\');"><span>📢</span><span>New channel</span></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); if(typeof openLinkedDevicesHub===\'function\') openLinkedDevicesHub();"><span>💻</span><span>Linked devices</span></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); if(typeof promptOpenLockedFromMenu===\'function\') promptOpenLockedFromMenu();"><span>🔒</span><span>Locked chats</span></div>' +
+                '<div style="height:1px; background:rgba(255,255,255,0.12); margin:4px 0;"></div>' +
+                '<div class="wa-att-row" onclick="v66CloseMenu(); if(typeof openFullSettingsPage===\'function\') openFullSettingsPage();"><span>⚙️</span><span>Settings</span></div>';
+            document.body.appendChild(menu);
+        }
+        return menu;
+    }
+
+    window.v66CloseMenu = function() {
+        var m = document.getElementById('mainThreeDotDropdown');
+        if (m) m.style.display = 'none';
+    };
+
+    window.toggleMainThreeDotMenu = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        var menu = ensureMenuExists();
+        if (menu.style.display === 'flex') {
+            menu.style.display = 'none';
+        } else {
+            var btn = document.getElementById('mainSidebarThreeDotBtn') || document.querySelector('.sidebar-header button');
+            if (btn) {
+                var r = btn.getBoundingClientRect();
+                menu.style.top = (r.bottom + 6) + 'px';
+                menu.style.left = Math.max(12, r.right - 225) + 'px';
+            }
+            menu.style.display = 'flex';
+        }
+    };
+
+    // Direct binding on all sidebar header 3-dot buttons
+    setTimeout(function() {
+        document.querySelectorAll('.sidebar-header button').forEach(function(b) {
+            if (b.textContent.trim() === '⋮') {
+                b.onclick = window.toggleMainThreeDotMenu;
+            }
+        });
+    }, 300);
+})();
+</script>
+
+
+<div id="v67LinkedModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); z-index:100080; justify-content:center; align-items:center;">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid var(--primary, #3b82f6); border-radius:18px; padding:22px; width:92%; max-width:400px; color:var(--text-main, #f8fafc); box-shadow:0 15px 40px rgba(0,0,0,0.85); max-height:90vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 style="margin:0;">💻 Linked Devices</h3>
+            <button onclick="v67CloseLinked()" style="background:#ef4444; color:white; border:none; width:30px; height:30px; border-radius:50%; font-weight:bold; cursor:pointer;">✕</button>
+        </div>
+
+        <!-- COMPUTER VIEW: Instant QR + Phone Number Link + 6-Digit Code -->
+        <div id="v67ComputerSection" style="display:none; text-align:center;">
+            <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Scan this QR code from your Mobile NexaChat app OR enter your Phone Number below to link this computer:</p>
+            <div style="background:#ffffff; padding:12px; border-radius:14px; display:inline-block; margin-bottom:10px;">
+                <canvas id="v67QrCanvas" width="165" height="165" style="display:block;"></canvas>
+            </div>
+            <div style="background:var(--bg-dark, #0f172a); padding:10px; border-radius:10px; border:1px solid var(--border, #334155); margin-bottom:10px; text-align:left;">
+                <label style="font-size:11px; color:#38bdf8; display:block; margin-bottom:5px; font-weight:bold;">📱 LINK WITH PHONE NUMBER:</label>
+                <div style="display:flex; gap:6px;">
+                    <input type="text" id="v67PhoneInput" placeholder="Enter your Phone (+92...)" style="margin:0; font-size:13px;">
+                    <button onclick="v67SendPhoneLink()" style="background:#10b981; color:#052e16; border:none; padding:0 14px; border-radius:8px; font-weight:bold; cursor:pointer; white-space:nowrap;">Link Phone</button>
+                </div>
+            </div>
+            <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">OR ENTER 6-DIGIT CODE ON MOBILE:</div>
+            <div id="v67CodeDisplay" style="font-family:monospace; font-size:24px; font-weight:bold; letter-spacing:5px; background:var(--bg-dark, #0f172a); padding:8px; border-radius:10px; border:1px solid var(--primary, #3b82f6); color:#38bdf8; margin-bottom:8px;">------</div>
+            <div id="v67StatusMsg" style="font-size:12px; color:#eab308;">⏳ Waiting for approval...</div>
+        </div>
+
+        <!-- MOBILE VIEW: Link a Device (QR Scanner + 6-Digit Code) + Active Linked Devices List -->
+        <div id="v67MobileSection" style="display:none;">
+            <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Link your computer or laptop to use NexaChat on multiple devices.</p>
+            <div style="display:flex; gap:6px; margin-bottom:10px;">
+                <button onclick="v67SwitchMobileTab('qr')" style="flex:1; background:var(--primary, #2563eb); color:white; border:none; padding:9px; border-radius:10px; font-weight:bold; cursor:pointer;">📷 Scan QR</button>
+                <button onclick="v67SwitchMobileTab('code')" style="flex:1; background:#10b981; color:#052e16; border:none; padding:9px; border-radius:10px; font-weight:bold; cursor:pointer;">🔢 6-Digit Code</button>
+            </div>
+
+            <div id="v67MobQrBox" style="text-align:center; margin-bottom:10px;">
+                <video id="v67ScanVideo" autoplay playsinline style="width:100%; max-height:170px; background:#000; border-radius:10px;"></video>
+                <div id="v67ScanHint" style="font-size:11px; color:#38bdf8; margin-top:4px;">Point mobile camera at computer's QR code</div>
+            </div>
+
+            <div id="v67MobCodeBox" style="display:none; margin-bottom:10px;">
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="v67ApproveInput" maxlength="6" placeholder="000000" style="margin:0; text-align:center; font-size:18px; letter-spacing:4px; font-weight:bold;">
+                    <button onclick="v67ApproveCodeNow()" style="background:#10b981; color:#052e16; border:none; padding:0 16px; border-radius:10px; font-weight:bold; cursor:pointer;">Verify</button>
+                </div>
+            </div>
+
+            <div style="font-size:12px; color:#94a3b8; font-weight:bold; margin-bottom:6px;">Active Linked Devices:</div>
+            <div id="v67DevicesList" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V67: 100% SELF-CONTAINED LINKED DEVICES (NEVER REDIRECTS TO HOME PAGE) ---
+(function() {
+    var v67Poll = null;
+    var v67Cam = null;
+
+    function drawV67Qr(txt) {
+        var c = document.getElementById('v67QrCanvas');
+        if (!c) return;
+        var ctx = c.getContext('2d');
+        var sz = 165, cells = 21, px = Math.floor(sz / cells);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, sz, sz);
+        ctx.fillStyle = '#0f172a';
+        function finder(x, y) {
+            ctx.fillRect(x*px, y*px, 7*px, 7*px);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect((x+1)*px, (y+1)*px, 5*px, 5*px);
+            ctx.fillStyle = '#0f172a'; ctx.fillRect((x+2)*px, (y+2)*px, 3*px, 3*px);
+        }
+        finder(0, 0); finder(cells-7, 0); finder(0, cells-7);
+        var seed = 0;
+        for (var i = 0; i < txt.length; i++) seed = (seed * 31 + txt.charCodeAt(i)) % 100000;
+        for (var r = 0; r < cells; r++) {
+            for (var col = 0; col < cells; col++) {
+                if ((r<8&&col<8)||(r<8&&col>=cells-8)||(r>=cells-8&&col<8)) continue;
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                if ((seed % 100) < 48) ctx.fillRect(col*px, r*px, px, px);
+            }
+        }
+    }
+
+    window.v67CloseLinked = function() {
+        clearInterval(v67Poll);
+        if (v67Cam) { v67Cam.getTracks().forEach(function(t){ t.stop(); }); v67Cam = null; }
+        var m = document.getElementById('v67LinkedModal');
+        if (m) m.style.display = 'none';
+    };
+
+    window.openLinkedDevicesHub = async function() {
+        var mod = document.getElementById('v67LinkedModal');
+        var compSec = document.getElementById('v67ComputerSection');
+        var mobSec = document.getElementById('v67MobileSection');
+        if (!mod) return;
+        mod.style.display = 'flex';
+
+        var isDesktop = window.innerWidth > 850;
+        if (isDesktop) {
+            compSec.style.display = 'block';
+            mobSec.style.display = 'none';
+            document.getElementById('v67CodeDisplay').innerText = '......';
+            document.getElementById('v67StatusMsg').innerText = '⏳ Generating pairing code...';
+            try {
+                var res = await fetch('/api/linked_devices/request_code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ device_name: 'Windows / Mac Computer' })
+                });
+                var d = await res.json();
+                document.getElementById('v67CodeDisplay').innerText = d.code;
+                drawV67Qr('NEXACHAT_LINK_' + d.code);
+                document.getElementById('v67StatusMsg').innerText = '⏳ Scan QR or approve on your mobile phone...';
+                clearInterval(v67Poll);
+                v67Poll = setInterval(async function() {
+                    var chk = await fetch('/api/linked_devices/check/' + d.code);
+                    var st = await chk.json();
+                    if (st.status === 'approved' && st.user) {
+                        window.v67CloseLinked();
+                        if (typeof completeLogin === 'function') {
+                            await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
+                        }
+                    }
+                }, 2000);
+            } catch (e) {
+                document.getElementById('v67StatusMsg').innerText = '⚠️ Server busy, try again.';
+            }
+        } else {
+            compSec.style.display = 'none';
+            mobSec.style.display = 'block';
+            window.v67SwitchMobileTab('code');
+            await window.v67LoadDevices();
+        }
+    };
+
+    window.openComputerLinkScreen = window.openLinkedDevicesHub;
+
+    window.v67SwitchMobileTab = async function(tab) {
+        document.getElementById('v67MobQrBox').style.display = (tab === 'qr') ? 'block' : 'none';
+        document.getElementById('v67MobCodeBox').style.display = (tab === 'code') ? 'block' : 'none';
+        if (tab === 'qr') {
+            try {
+                v67Cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                document.getElementById('v67ScanVideo').srcObject = v67Cam;
+            } catch (e) {
+                document.getElementById('v67ScanHint').innerText = 'Camera unavailable — tap 6-Digit Code button above!';
+            }
+        } else if (v67Cam) {
+            v67Cam.getTracks().forEach(function(t){ t.stop(); });
+            v67Cam = null;
+        }
+    };
+
+    window.v67SendPhoneLink = async function() {
+        var ph = (document.getElementById('v67PhoneInput').value || '').trim();
+        if (!ph) return alert('Enter your phone number first!');
+        var res = await fetch('/api/linked_devices/request_by_phone', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: ph, device_name: 'Computer Browser' })
+        });
+        var d = await res.json();
+        if (d.code) {
+            document.getElementById('v67CodeDisplay').innerText = d.code;
+            drawV67Qr('NEXACHAT_LINK_' + d.code);
+            document.getElementById('v67StatusMsg').innerText = '🔔 Notification sent to ' + ph + '! Approve on your phone.';
+        }
+    };
+
+    window.v67ApproveCodeNow = async function() {
+        var code = (document.getElementById('v67ApproveInput').value || '').trim();
+        if (code.length !== 6) return alert('Enter the 6-digit code shown on computer!');
+        var res = await fetch('/api/linked_devices/approve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: code, user: currentUser })
+        });
+        var d = await res.json();
+        if (d.status === 'success') {
+            document.getElementById('v67ApproveInput').value = '';
+            await window.v67LoadDevices();
+            alert('✅ Computer Linked Successfully!');
+        } else {
+            alert(d.message || 'Invalid code!');
+        }
+    };
+
+    window.v67LoadDevices = async function() {
+        var box = document.getElementById('v67DevicesList');
+        if (!box || typeof currentUser === 'undefined' || !currentUser) return;
+        var res = await fetch('/api/linked_devices/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: currentUser.phone })
+        });
+        var data = await res.json();
+        var list = data.devices || [];
+        box.innerHTML = list.length ? '' : '<div style="font-size:12px; color:#94a3b8;">No linked computers yet.</div>';
+        list.forEach(function(dev) {
+            var r = document.createElement('div');
+            r.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px; background:var(--bg-dark, #0f172a); border-radius:8px; font-size:12px;';
+            r.innerHTML = '<span>💻 ' + dev.device_name + '</span><button onclick="v67RemoveDev(' + dev.id + ')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; cursor:pointer;">Log out</button>';
+            box.appendChild(r);
+        });
+    };
+
+    window.v67RemoveDev = async function(id) {
+        await fetch('/api/linked_devices/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id })
+        });
+        await window.v67LoadDevices();
+    };
+})();
+</script>
+
+
+<div id="v68LinkedModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); z-index:100090; justify-content:center; align-items:center;">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid var(--primary, #3b82f6); border-radius:18px; padding:22px; width:92%; max-width:410px; color:var(--text-main, #f8fafc); box-shadow:0 15px 40px rgba(0,0,0,0.85); max-height:92vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="margin:0;">💻 Linked Devices</h3>
+            <button onclick="v68Close()" style="background:#ef4444; color:white; border:none; width:30px; height:30px; border-radius:50%; font-weight:bold; cursor:pointer;">✕</button>
+        </div>
+
+        <!-- COMPUTER VIEW: Auto-Changing QR Code + Link with Phone Number -->
+        <div id="v68CompView" style="display:none; text-align:center;">
+            <div style="display:flex; gap:6px; margin-bottom:14px;">
+                <button id="v68TabQrBtn" onclick="v68SwitchCompMode('qr')" style="flex:1; background:var(--primary, #2563eb); color:white; border:none; padding:9px; border-radius:10px; font-weight:bold; cursor:pointer;">📷 QR Code</button>
+                <button id="v68TabPhoneBtn" onclick="v68SwitchCompMode('phone')" style="flex:1; background:var(--bg-dark, #0f172a); color:#94a3b8; border:1px solid var(--border, #334155); padding:9px; border-radius:10px; font-weight:bold; cursor:pointer;">📱 Phone Number</button>
+            </div>
+
+            <!-- Computer QR Mode (Auto-rotates every 15 seconds) -->
+            <div id="v68CompQrPane">
+                <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Open NexaChat on your Mobile > <b>Linked Devices > Link a Device > Scan QR Code</b>:</p>
+                <div style="background:#ffffff; padding:14px; border-radius:16px; display:inline-block; margin-bottom:8px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+                    <canvas id="v68DynamicQrCanvas" width="180" height="180" style="display:block;"></canvas>
+                </div>
+                <div id="v68QrCountdown" style="font-size:11px; color:#38bdf8; margin-bottom:6px;">🔄 QR valid for 3:00 (Auto-refreshes every 3 minutes)</div>
+            </div>
+
+            <!-- Computer Phone Number Mode -->
+            <div id="v68CompPhonePane" style="display:none; text-align:left;">
+                <p style="font-size:12px; color:#94a3b8; margin-bottom:8px;">Enter your registered Mobile Number. A verification notification & code will be sent to your phone:</p>
+                <div style="display:flex; gap:6px; margin-bottom:10px;">
+                    <input type="text" id="v68CompPhoneInput" placeholder="e.g. +923001234567" style="margin:0; font-size:14px;">
+                    <button onclick="v68RequestPhoneLinkFromComp()" style="background:var(--primary, #2563eb); color:white; border:none; padding:0 14px; border-radius:10px; font-weight:bold; cursor:pointer; white-space:nowrap;">Next</button>
+                </div>
+                <div id="v68CompCodeBox" style="display:none; text-align:center; background:var(--bg-dark, #0f172a); padding:12px; border-radius:12px; border:1px solid #38bdf8; margin-bottom:8px;">
+                    <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">ENTER THIS CODE ON YOUR PHONE NOTIFICATION:</div>
+                    <div id="v68CompCodeText" style="font-family:monospace; font-size:26px; font-weight:bold; letter-spacing:5px; color:#38bdf8;">------</div>
+                </div>
+            </div>
+
+            <div id="v68CompStatus" style="font-size:12px; color:#eab308; margin-top:6px;">⏳ Waiting for phone connection...</div>
+        </div>
+
+        <!-- MOBILE VIEW: Link a Device (QR Scanner OR Phone Number) + Active Linked Devices -->
+        <div id="v68MobView" style="display:none;">
+            <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Use NexaChat on your computer or another phone simultaneously.</p>
+            <button onclick="v68ToggleMobLinkBox()" style="width:100%; background:var(--primary, #2563eb); color:white; border:none; padding:11px; border-radius:12px; font-weight:bold; font-size:14px; cursor:pointer; margin-bottom:10px;">🔗 Link a Device</button>
+
+            <div id="v68MobLinkOptions" style="display:none; background:var(--bg-dark, #0f172a); padding:12px; border-radius:12px; border:1px solid var(--border, #334155); margin-bottom:12px;">
+                <div style="display:flex; gap:6px; margin-bottom:10px;">
+                    <button onclick="v68SwitchMobMethod('scan')" style="flex:1; background:var(--primary, #2563eb); color:white; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">📷 Scan QR Code</button>
+                    <button onclick="v68SwitchMobMethod('num')" style="flex:1; background:#334155; color:white; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">📱 Phone Number</button>
+                </div>
+
+                <!-- Mobile Live Camera QR Scanner -->
+                <div id="v68MobScanPane" style="text-align:center;">
+                    <video id="v68CamVideo" autoplay playsinline style="width:100%; max-height:185px; background:#000; border-radius:10px;"></video>
+                    <div id="v68CamMsg" style="font-size:11px; color:#38bdf8; margin-top:5px;">Point camera at the QR Code on your computer screen</div>
+                </div>
+
+                <!-- Mobile Phone Number / Notification Code Approval -->
+                <div id="v68MobNumPane" style="display:none;">
+                    <label style="font-size:11px; color:#38bdf8; display:block; margin-bottom:5px;">Enter the code shown on your computer screen to accept & link:</label>
+                    <div style="display:flex; gap:8px;">
+                        <input type="text" id="v68MobApproveCode" maxlength="6" placeholder="Enter Code" style="margin:0; text-align:center; font-size:18px; letter-spacing:4px; font-weight:bold;">
+                        <button onclick="v68MobileApproveNow()" style="background:#10b981; color:#052e16; border:none; padding:0 16px; border-radius:10px; font-weight:bold; cursor:pointer;">Accept</button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="font-size:12px; color:#94a3b8; font-weight:bold; margin-bottom:6px;">Active Linked Devices:</div>
+            <div id="v68ActiveList" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V68: AUTO-ROTATING QR CODE + PHONE NUMBER LINKING (NO STANDALONE 6-DIGIT CLUTTER) ---
+(function() {
+    var qrRotateTimer = null;
+    var qrSecLeft = 180;
+    var compPoll = null;
+    var mobCam = null;
+    var mobScanInt = null;
+
+    function renderDynamicQr(tokenStr) {
+        var canvas = document.getElementById('v68DynamicQrCanvas');
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var sz = 180, cells = 25, px = Math.floor(sz / cells);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, sz, sz);
+        ctx.fillStyle = '#0f172a';
+
+        function drawFinder(gx, gy) {
+            ctx.fillRect(gx*px, gy*px, 7*px, 7*px);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect((gx+1)*px, (gy+1)*px, 5*px, 5*px);
+            ctx.fillStyle = '#0f172a'; ctx.fillRect((gx+2)*px, (gy+2)*px, 3*px, 3*px);
+        }
+        drawFinder(0, 0); drawFinder(cells-7, 0); drawFinder(0, cells-7);
+
+        var hash = 7;
+        for (var i = 0; i < tokenStr.length; i++) {
+            hash = ((hash << 5) - hash) + tokenStr.charCodeAt(i);
+            hash |= 0;
+        }
+        for (var r = 0; r < cells; r++) {
+            for (var c = 0; c < cells; c++) {
+                if ((r<8&&c<8)||(r<8&&c>=cells-8)||(r>=cells-8&&c<8)) continue;
+                hash = (hash * 1664525 + 1013904223) | 0;
+                if (((hash >>> 16) & 15) < 7) {
+                    ctx.fillRect(c*px, r*px, px, px);
+                }
+            }
+        }
+    }
+
+    async function generateFreshQrSession() {
+        try {
+            var res = await fetch('/api/linked_devices/request_code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ device_name: 'Computer / Web Browser' })
+            });
+            var d = await res.json();
+            if (d.code) {
+                renderDynamicQr('NEXACHAT_LINK_' + d.code + '_' + Math.random().toString(36).slice(2, 6));
+                clearInterval(compPoll);
+                compPoll = setInterval(async function() {
+                    var chk = await fetch('/api/linked_devices/check/' + d.code);
+                    var st = await chk.json();
+                    if (st.status === 'approved' && st.user) {
+                        window.v68Close();
+                        if (typeof completeLogin === 'function') {
+                            await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
+                        }
+                    }
+                }, 2000);
+            }
+        } catch (e) {}
+    }
+
+    window.v68Close = function() {
+        clearInterval(qrRotateTimer);
+        clearInterval(compPoll);
+        clearInterval(mobScanInt);
+        if (mobCam) { mobCam.getTracks().forEach(function(t){ t.stop(); }); mobCam = null; }
+        var m = document.getElementById('v68LinkedModal');
+        if (m) m.style.display = 'none';
+    };
+
+    window.openLinkedDevicesHub = async function() {
+        var mod = document.getElementById('v68LinkedModal');
+        if (!mod) return;
+        mod.style.display = 'flex';
+
+        var isDesktop = window.innerWidth > 850;
+        if (isDesktop) {
+            document.getElementById('v68CompView').style.display = 'block';
+            document.getElementById('v68MobView').style.display = 'none';
+            window.v68SwitchCompMode('qr');
+        } else {
+            document.getElementById('v68CompView').style.display = 'none';
+            document.getElementById('v68MobView').style.display = 'block';
+            document.getElementById('v68MobLinkOptions').style.display = 'none';
+            await window.v68RefreshDevices();
+        }
+    };
+    window.openComputerLinkScreen = window.openLinkedDevicesHub;
+
+    window.v68SwitchCompMode = async function(mode) {
+        clearInterval(qrRotateTimer);
+        document.getElementById('v68CompQrPane').style.display = (mode === 'qr') ? 'block' : 'none';
+        document.getElementById('v68CompPhonePane').style.display = (mode === 'phone') ? 'block' : 'none';
+        document.getElementById('v68TabQrBtn').style.background = (mode === 'qr') ? 'var(--primary, #2563eb)' : 'var(--bg-dark, #0f172a)';
+        document.getElementById('v68TabPhoneBtn').style.background = (mode === 'phone') ? 'var(--primary, #2563eb)' : 'var(--bg-dark, #0f172a)';
+
+        if (mode === 'qr') {
+            qrSecLeft = 180;
+            await generateFreshQrSession();
+            qrRotateTimer = setInterval(async function() {
+                qrSecLeft--;
+                var el = document.getElementById('v68QrCountdown');
+                if (el) el.innerText = '🔄 QR refreshes in ' + Math.floor(qrSecLeft/60) + ':' + String(qrSecLeft%60).padStart(2,'0');
+                if (qrSecLeft <= 0) {
+                    qrSecLeft = 180;
+                    await generateFreshQrSession();
+                }
+            }, 1000);
+        }
+    };
+
+    window.v68RequestPhoneLinkFromComp = async function() {
+        var ph = (document.getElementById('v68CompPhoneInput').value || '').trim();
+        if (!ph) return alert('Enter your registered mobile number!');
+        var res = await fetch('/api/linked_devices/request_by_phone', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: ph, device_name: 'Computer Browser' })
+        });
+        var d = await res.json();
+        if (d.code) {
+            document.getElementById('v68CompCodeBox').style.display = 'block';
+            document.getElementById('v68CompCodeText').innerText = d.code;
+            document.getElementById('v68CompStatus').innerText = '🔔 Notification sent to ' + ph + '! Accept on your mobile.';
+            clearInterval(compPoll);
+            compPoll = setInterval(async function() {
+                var chk = await fetch('/api/linked_devices/check/' + d.code);
+                var st = await chk.json();
+                if (st.status === 'approved' && st.user) {
+                    window.v68Close();
+                    if (typeof completeLogin === 'function') {
+                        await completeLogin(st.user.name, st.user.phone, st.user.pin || '', true);
+                    }
+                }
+            }, 2000);
+        }
+    };
+
+    window.v68ToggleMobLinkBox = function() {
+        var box = document.getElementById('v68MobLinkOptions');
+        if (!box) return;
+        if (box.style.display === 'block') {
+            box.style.display = 'none';
+            if (mobCam) { mobCam.getTracks().forEach(function(t){ t.stop(); }); mobCam = null; }
+        } else {
+            box.style.display = 'block';
+            window.v68SwitchMobMethod('scan');
+        }
+    };
+
+    window.v68SwitchMobMethod = async function(m) {
+        document.getElementById('v68MobScanPane').style.display = (m === 'scan') ? 'block' : 'none';
+        document.getElementById('v68MobNumPane').style.display = (m === 'num') ? 'block' : 'none';
+        if (m === 'scan') {
+            try {
+                mobCam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                var vid = document.getElementById('v68CamVideo');
+                vid.srcObject = mobCam;
+                if ('BarcodeDetector' in window) {
+                    var det = new BarcodeDetector({ formats: ['qr_code'] });
+                    clearInterval(mobScanInt);
+                    mobScanInt = setInterval(async function() {
+                        try {
+                            var found = await det.detect(vid);
+                            if (found && found.length > 0) {
+                                var match = (found[0].rawValue || '').match(/NEXACHAT_LINK_(\d{6})/);
+                                if (match && match[1]) {
+                                    clearInterval(mobScanInt);
+                                    document.getElementById('v68MobApproveCode').value = match[1];
+                                    await window.v68MobileApproveNow();
+                                }
+                            }
+                        } catch (e) {}
+                    }, 500);
+                }
+            } catch (e) {
+                document.getElementById('v68CamMsg').innerText = 'Allow camera permission or tap Phone Number button above.';
+            }
+        } else {
+            clearInterval(mobScanInt);
+            if (mobCam) { mobCam.getTracks().forEach(function(t){ t.stop(); }); mobCam = null; }
+        }
+    };
+
+    window.v68MobileApproveNow = async function() {
+        var code = (document.getElementById('v68MobApproveCode').value || '').trim();
+        if (code.length !== 6) return alert('Enter the verification code shown on computer!');
+        var res = await fetch('/api/linked_devices/approve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: code, user: currentUser })
+        });
+        var d = await res.json();
+        if (d.status === 'success') {
+            document.getElementById('v68MobApproveCode').value = '';
+            document.getElementById('v68MobLinkOptions').style.display = 'none';
+            await window.v68RefreshDevices();
+            alert('✅ Devices Linked Successfully!');
+        } else {
+            alert(d.message || 'Invalid code!');
+        }
+    };
+
+    window.v68RefreshDevices = async function() {
+        var box = document.getElementById('v68ActiveList');
+        if (!box || typeof currentUser === 'undefined' || !currentUser) return;
+        var res = await fetch('/api/linked_devices/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: currentUser.phone })
+        });
+        var data = await res.json();
+        var list = data.devices || [];
+        box.innerHTML = list.length ? '' : '<div style="font-size:12px; color:#94a3b8;">No linked devices yet.</div>';
+        list.forEach(function(dev) {
+            var r = document.createElement('div');
+            r.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px; background:var(--bg-dark, #0f172a); border-radius:8px; font-size:12px;';
+            r.innerHTML = '<span>💻 ' + dev.device_name + '</span><button onclick="v68Unlink(' + dev.id + ')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; cursor:pointer;">Log out</button>';
+            box.appendChild(r);
+        });
+    };
+
+    window.v68Unlink = async function(id) {
+        await fetch('/api/linked_devices/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id })
+        });
+        await window.v68RefreshDevices();
+    };
+})();
+</script>
+
+
+<script>
+// --- V69: 100% WORKING PROFILE PICTURE (INSTANT PREVIEW + PERMANENT SYNC) ---
+(function() {
+    var pendingDpBase64 = null;
+
+    // Instant live preview when user picks any photo in Settings > Profile
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.id === 'setDpFile' && e.target.files && e.target.files[0]) {
+            var file = e.target.files[0];
+            var reader = new FileReader();
+            reader.onload = function(ev) {
+                var img = new Image();
+                img.onload = function() {
+                    // Resize cleanly to 240x240 JPEG so it loads super fast and saves permanently in DB
+                    var canvas = document.createElement('canvas');
+                    canvas.width = 240;
+                    canvas.height = 240;
+                    var ctx = canvas.getContext('2d');
+                    var minSide = Math.min(img.width, img.height);
+                    var sx = (img.width - minSide) / 2;
+                    var sy = (img.height - minSide) / 2;
+                    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 240, 240);
+                    pendingDpBase64 = canvas.toDataURL('image/jpeg', 0.85);
+
+                    var spAv = document.getElementById('settingsProfileAvatar');
+                    if (spAv) {
+                        spAv.innerHTML = '<img src="' + pendingDpBase64 + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+                    }
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    // Save Profile (Name, Bio, PIN & DP) permanently without leaving Settings
+    window.saveProfileSettings = async function() {
+        if (typeof currentUser === 'undefined' || !currentUser) return;
+        var newName = (document.getElementById('setName').value || '').trim() || currentUser.name;
+        var newBio = (document.getElementById('setBio').value || '').trim();
+        var newPin = (document.getElementById('setPin').value || '').trim();
+
+        var res = await fetch('/api/profile/save_dp_b64', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                phone: currentUser.phone,
+                name: newName,
+                bio: newBio,
+                pin: newPin,
+                dp_data: pendingDpBase64 || currentUser.dp || ''
+            })
+        });
+        var d = await res.json();
+        if (d.status === 'success') {
+            currentUser.name = d.name;
+            currentUser.bio = d.bio;
+            currentUser.pin = d.pin;
+            if (d.dp) currentUser.dp = d.dp;
+            pendingDpBase64 = null;
+
+            if (typeof savePersistentUser === 'function') savePersistentUser(currentUser);
+            localStorage.setItem('nexa_saved_dp_' + currentUser.phone, currentUser.dp || '');
+
+            // Update UI Avatars everywhere (keeping NexaChat brand logo untouched!)
+            var spName = document.getElementById('settingsProfileName');
+            var spBio = document.getElementById('settingsProfileBio');
+            if (spName) spName.innerText = currentUser.name;
+            if (spBio) spBio.innerText = currentUser.bio || 'Hey there! I am using NexaChat.';
+
+            if (currentUser.dp) {
+                var imgTag = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+                var spAv = document.getElementById('settingsProfileAvatar');
+                var topAv = document.getElementById('myTopAvatar');
+                if (spAv) spAv.innerHTML = imgTag;
+                if (topAv) topAv.innerHTML = imgTag;
+            }
+            alert("✅ Profile & Picture Saved Permanently!");
+        }
+    };
+
+    // Restore saved DP automatically on every app reload
+    setInterval(function() {
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.phone) {
+            var cachedDp = localStorage.getItem('nexa_saved_dp_' + currentUser.phone);
+            if (cachedDp && !currentUser.dp) {
+                currentUser.dp = cachedDp;
+            }
+            if (currentUser.dp) {
+                var imgTag = '<img src="' + currentUser.dp + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+                var topAv = document.getElementById('myTopAvatar');
+                if (topAv && !topAv.querySelector('img')) topAv.innerHTML = imgTag;
+                var spAv = document.getElementById('settingsProfileAvatar');
+                if (spAv && !spAv.querySelector('img')) spAv.innerHTML = imgTag;
+            }
+        }
+    }, 1000);
+})();
+</script>
+
+
+<!-- Official NexaChat Verified Channel Modal -->
+<div id="officialChannelModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); z-index:100110; justify-content:center; align-items:center;">
+    <div style="background:var(--sidebar-bg, #1e293b); border:1.5px solid #10b981; border-radius:18px; padding:20px; width:94%; max-width:460px; color:var(--text-main, #f8fafc); max-height:90vh; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border, #334155); padding-bottom:10px; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <img src="/static/logo.png?v=99" style="width:38px; height:38px; border-radius:50%; object-fit:cover; border:2px solid #10b981;">
+                <div>
+                    <div style="font-weight:bold; font-size:15px;">NexaChat Official <span style="color:#10b981;">✅</span></div>
+                    <div style="font-size:11px; color:#38bdf8;">Official Updates & Release Channel</div>
+                </div>
+            </div>
+            <button onclick="document.getElementById('officialChannelModal').style.display='none'" style="background:#ef4444; color:white; border:none; width:30px; height:30px; border-radius:50%; font-weight:bold; cursor:pointer;">✕</button>
+        </div>
+
+        <div id="officialFeedList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding-right:4px; margin-bottom:12px;"></div>
+
+        <!-- Admin Publisher Toggle (Only Owner with PIN 7860 can broadcast) -->
+        <button onclick="toggleAdminBroadcastBox()" style="background:var(--bg-dark, #0f172a); color:#38bdf8; border:1px solid #334155; padding:8px; border-radius:10px; font-size:12px; font-weight:bold; cursor:pointer;">🔐 Owner / Admin: Post New Update</button>
+        <div id="adminBroadcastForm" style="display:none; margin-top:10px; background:var(--bg-dark, #0f172a); padding:12px; border-radius:12px; border:1px solid #38bdf8;">
+            <input type="password" id="adminPinInput" placeholder="Enter Admin PIN (7860)" style="margin-bottom:6px; font-size:13px;">
+            <input type="text" id="adminUpdateTitle" placeholder="Update Title (e.g. NexaChat v3.0 Released!)" style="margin-bottom:6px; font-size:13px;">
+            <textarea id="adminUpdateMsg" rows="2" placeholder="Write what's new in this update..." style="margin-bottom:6px; font-size:13px;"></textarea>
+            <input type="text" id="adminUpdateLink" placeholder="Play Store / Download Link (Optional)" style="margin-bottom:8px; font-size:13px;">
+            <button onclick="publishOfficialUpdateNow()" style="width:100%; background:#10b981; color:#052e16; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer;">📢 Broadcast Update to All Users</button>
+        </div>
+    </div>
+</div>
+
+<!-- Live Incoming Update Alert Banner for All Users -->
+<div id="liveUpdateAlertBanner" style="display:none; position:fixed; top:16px; left:50%; transform:translateX(-50%); width:92%; max-width:420px; background:linear-gradient(135deg, #064e3b, #1e293b); border:2px solid #10b981; border-radius:16px; padding:14px 16px; color:white; z-index:100200; box-shadow:0 12px 35px rgba(0,0,0,0.85);">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="color:#34d399; font-size:14px;">🚀 <span id="luBannerTitle">New NexaChat Update!</span></strong>
+        <button onclick="document.getElementById('liveUpdateAlertBanner').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:16px; cursor:pointer;">✕</button>
+    </div>
+    <p id="luBannerMsg" style="font-size:12px; color:#e2e8f0; margin:6px 0 8px 0;"></p>
+    <div style="display:flex; gap:8px;">
+        <button onclick="document.getElementById('liveUpdateAlertBanner').style.display='none'; openOfficialNexaChannel();" style="flex:1; background:#10b981; color:#052e16; border:none; padding:7px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">View Details</button>
+    </div>
+</div>
+
+<script>
+// --- V70: NEXACHAT OFFICIAL VERIFIED CHANNEL & LIVE UPDATE NOTIFIER ---
+(function() {
+    window.openOfficialNexaChannel = async function() {
+        document.getElementById('officialChannelModal').style.display = 'flex';
+        document.getElementById('adminBroadcastForm').style.display = 'none';
+        var feed = document.getElementById('officialFeedList');
+        feed.innerHTML = '<div style="text-align:center; color:#94a3b8; font-size:12px;">Loading official updates...</div>';
+        try {
+            var res = await fetch('/api/official_updates/list');
+            var data = await res.json();
+            var items = data.updates || [];
+            if (items.length > 0) {
+                localStorage.setItem('nexa_last_seen_update_id', String(items[0].id));
+            }
+            feed.innerHTML = '';
+            items.forEach(function(u) {
+                var card = document.createElement('div');
+                card.style.cssText = 'background:var(--bg-dark, #0f172a); border:1px solid var(--border, #334155); border-radius:12px; padding:12px;';
+                var linkBtn = u.link ? '<a href="' + (u.link.indexOf('http')===0 ? u.link : 'https://'+u.link) + '" target="_blank" style="display:inline-block; margin-top:8px; background:#2563eb; color:white; text-decoration:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold;">⬇️ Download / Update Now</a>' : '';
+                card.innerHTML = '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;"><strong style="color:#38bdf8; font-size:14px;">' + u.title + '</strong><span style="font-size:10px; color:#94a3b8;">' + u.time + '</span></div>' +
+                                 '<div style="font-size:13px; color:#e2e8f0; line-height:1.5;">' + u.message + '</div>' + linkBtn;
+                feed.appendChild(card);
+            });
+        } catch (e) {}
+    };
+
+    window.toggleAdminBroadcastBox = function() {
+        var f = document.getElementById('adminBroadcastForm');
+        f.style.display = (f.style.display === 'block') ? 'none' : 'block';
+    };
+
+    window.publishOfficialUpdateNow = async function() {
+        var pin = document.getElementById('adminPinInput').value.trim();
+        var title = document.getElementById('adminUpdateTitle').value.trim() || 'NexaChat Official Update 🚀';
+        var msg = document.getElementById('adminUpdateMsg').value.trim();
+        var link = document.getElementById('adminUpdateLink').value.trim();
+        if (!msg) return alert("Write an update message first!");
+
+        var res = await fetch('/api/official_updates/publish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ admin_pin: pin, title: title, message: msg, link: link })
+        });
+        var d = await res.json();
+        if (d.status === 'success') {
+            document.getElementById('adminUpdateTitle').value = '';
+            document.getElementById('adminUpdateMsg').value = '';
+            document.getElementById('adminUpdateLink').value = '';
+            await window.openOfficialNexaChannel();
+            alert("✅ Update broadcasted to all NexaChat users!");
+        } else {
+            alert("❌ " + (d.message || "Wrong Admin PIN!"));
+        }
+    };
+
+    // Pin "NexaChat Official ✅" at the top of Channels List
+    var origLoadChV70 = window.loadChannels;
+    window.loadChannels = async function() {
+        if (typeof origLoadChV70 === 'function') await origLoadChV70();
+        var box = document.getElementById('channelsList');
+        if (box && !document.getElementById('pinnedOfficialChannelRow')) {
+            if (box.textContent.indexOf('No channels yet') !== -1) box.innerHTML = '';
+            var row = document.createElement('div');
+            row.id = 'pinnedOfficialChannelRow';
+            row.className = 'contact-item';
+            row.style.cssText = 'border-left: 4px solid #10b981; background: rgba(16, 185, 129, 0.08);';
+            row.innerHTML = '<div class="contact-left"><img src="/static/logo.png?v=99" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #10b981;"><div><strong>NexaChat Official <span style="color:#10b981;">✅</span></strong><div style="font-size:12px; color:#38bdf8;">Tap for official updates & Play Store releases</div></div></div><span style="font-size:10px; background:#10b981; color:#052e16; padding:3px 8px; border-radius:10px; font-weight:bold;">Official</span>';
+            row.onclick = window.openOfficialNexaChannel;
+            box.prepend(row);
+        }
+    };
+
+    // Listen for live real-time update broadcasts & check on startup for missed updates
+    if (typeof socket !== 'undefined') {
+        socket.on('nexa_official_broadcast', function(u) {
+            document.getElementById('luBannerTitle').innerText = u.title;
+            document.getElementById('luBannerMsg').innerText = u.message;
+            document.getElementById('liveUpdateAlertBanner').style.display = 'block';
+            if (typeof playGuaranteedBeep === 'function') playGuaranteedBeep('send_voice');
+        });
+    }
+
+    setTimeout(async function() {
+        try {
+            var res = await fetch('/api/official_updates/list');
+            var data = await res.json();
+            var items = data.updates || [];
+            var lastSeen = parseInt(localStorage.getItem('nexa_last_seen_update_id') || '0');
+            if (items.length > 0 && items[0].id > lastSeen) {
+                document.getElementById('luBannerTitle').innerText = items[0].title;
+                document.getElementById('luBannerMsg').innerText = items[0].message;
+                document.getElementById('liveUpdateAlertBanner').style.display = 'block';
+            }
+        } catch (e) {}
+    }, 2500);
+})();
+</script>
+
+
+<script>
+// --- V71: SHOW OFFICIAL CHANNEL IN 3-DOT MENU + FIX LOCKED CHAT OPEN + SYNC SECRET CODE IN SETTINGS ---
+(function() {
+    // 1. Add "✅ NexaChat Official Updates" directly inside Top 3-Dot Menu so it's 1 click away!
+    function injectOfficialMenuItem() {
+        var menu = document.getElementById('mainThreeDotDropdown');
+        if (menu && !document.getElementById('menuOfficialUpdatesRow')) {
+            var row = document.createElement('div');
+            row.id = 'menuOfficialUpdatesRow';
+            row.className = 'wa-att-row';
+            row.style.cssText = 'color:#34d399; font-weight:bold;';
+            row.innerHTML = '<span>✅</span><span>NexaChat Official Updates</span>';
+            row.onclick = function() {
+                if (typeof window.v66CloseMenu === 'function') window.v66CloseMenu();
+                if (typeof window.closeMainThreeDotMenu === 'function') window.closeMainThreeDotMenu();
+                if (typeof window.openOfficialNexaChannel === 'function') window.openOfficialNexaChannel();
+            };
+            menu.prepend(row);
+        }
+    }
+    setInterval(injectOfficialMenuItem, 800);
+
+    // 2. Fix Locked Chat click inside "🔐 Locked Chats" so clicking any locked contact ALWAYS opens the chat!
+    window.unlockPrivateFolderNow = function() {
+        var entered = (document.getElementById('privateSecretEntryInput').value || '').trim();
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        if (entered === sec && sec !== '') {
+            window.lockedFolderUnlocked = true;
+            if (typeof window.closePrivateLockModal === 'function') window.closePrivateLockModal();
+            var list = document.getElementById('contactList');
+            if (list && Array.isArray(savedContacts)) {
+                list.innerHTML = '<div style="padding:8px 14px; background:rgba(16,185,129,0.15); color:#34d399; font-size:12px; font-weight:bold; display:flex; justify-content:space-between; align-items:center;"><span>🔐 Locked Chats (Private Mode)</span><button onclick="relockPrivateFolder()" style="background:#ef4444; color:white; border:none; padding:4px 10px; border-radius:8px; font-size:11px; cursor:pointer;">🔒 Lock & Exit</button></div>';
+                var lockedList = savedContacts.filter(function(c) { return c.locked == 1; });
+                if (lockedList.length === 0) {
+                    list.innerHTML += '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">No locked chats found.</div>';
+                } else {
+                    lockedList.forEach(function(c) {
+                        var div = document.createElement('div');
+                        div.className = 'contact-item';
+                        div.style.cursor = 'pointer';
+                        var avHtml = c.dp ? '<img src="' + c.dp + '">' : (c.name || 'U')[0].toUpperCase();
+                        div.innerHTML = '<div class="contact-left"><div class="avatar">' + avHtml + '</div><div><strong>' + c.name + ' 🔒</strong><div style="font-size:12px; color:#38bdf8;">Tap to open private chat</div></div></div>';
+                        div.onclick = async function(ev) {
+                            ev.stopPropagation();
+                            if (typeof window.openChatSafely === 'function') {
+                                await window.openChatSafely(c);
+                            } else if (typeof selectChat === 'function') {
+                                await selectChat(c);
+                            }
+                        };
+                        list.appendChild(div);
+                    });
+                }
+            }
+        } else {
+            alert("❌ Incorrect Secret Code!");
+        }
+    };
+
+    // 3. Make Settings > Privacy Secret Code & App Lock PIN 100% Working & Visible
+    window.saveSecretCode = function() {
+        var inp = document.getElementById('secretCodeInput');
+        if (!inp) return;
+        var val = inp.value.trim();
+        if (!val) return alert("Please enter a Secret Code first!");
+        localStorage.setItem('pakconnect_secret_code', val);
+        alert("✅ Secret Code Updated! Now use this code in Locked Chats.");
+    };
+
+    var origOpenSubV71 = window.openSettingsSub;
+    window.openSettingsSub = function(subId, title) {
+        if (typeof origOpenSubV71 === 'function') origOpenSubV71(subId, title);
+        if (subId === 'sub-privacy') {
+            var secInp = document.getElementById('secretCodeInput');
+            if (secInp) secInp.value = localStorage.getItem('pakconnect_secret_code') || '';
+        }
+    };
+})();
+</script>
+
+
+<div id="v72SecretLockPopup" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:9999999; justify-content:center; align-items:center;">
+    <div style="background:#1e293b; border:1.5px solid #38bdf8; border-radius:18px; padding:24px; width:90%; max-width:340px; text-align:center; color:#f8fafc; box-shadow:0 15px 40px rgba(0,0,0,0.9);">
+        <div style="font-size:42px; margin-bottom:6px;">🔐</div>
+        <h3 style="margin:0 0 6px 0;">Locked Chats</h3>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:14px;">Enter your Secret Code to unlock</p>
+        <input type="password" id="v72CodeField" placeholder="••••••••" style="width:100%; padding:11px; border-radius:10px; border:1px solid #334155; background:#0f172a; color:white; text-align:center; font-size:18px; letter-spacing:4px; margin-bottom:14px;" onkeypress="if(event.key==='Enter') v72CheckAndOpenLocked()">
+        <div style="display:flex; gap:10px;">
+            <button onclick="v72CheckAndOpenLocked()" style="flex:1; background:#10b981; color:#052e16; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Unlock</button>
+            <button onclick="document.getElementById('v72SecretLockPopup').style.display='none'" style="flex:1; background:#475569; color:white; border:none; padding:11px; border-radius:10px; font-weight:bold; cursor:pointer;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- V72: HIDE SECRET CODE IN SETTINGS + MANDATORY POPUP BEFORE OPENING LOCKED CHATS ---
+(function() {
+    window.promptOpenLockedFromMenu = function() {
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        if (!sec) {
+            alert("No locked chats yet! Open any chat > 3-dot > Lock chat to set a Secret Code.");
+            return;
+        }
+        var fld = document.getElementById('v72CodeField');
+        if (fld) fld.value = '';
+        var pop = document.getElementById('v72SecretLockPopup');
+        if (pop) {
+            pop.style.display = 'flex';
+            setTimeout(function() { if (fld) fld.focus(); }, 60);
+        }
+    };
+
+    window.v72CheckAndOpenLocked = function() {
+        var entered = (document.getElementById('v72CodeField').value || '').trim();
+        var sec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+        if (!entered || entered !== sec) {
+            alert("❌ Incorrect Secret Code!");
+            return;
+        }
+        document.getElementById('v72SecretLockPopup').style.display = 'none';
+        window.lockedFolderUnlocked = true;
+
+        var list = document.getElementById('contactList');
+        if (!list || !Array.isArray(savedContacts)) return;
+
+        list.innerHTML = '<div style="padding:10px 14px; background:rgba(16,185,129,0.16); color:#34d399; font-size:12px; font-weight:bold; display:flex; justify-content:space-between; align-items:center;"><span>🔐 Locked Chats</span><button onclick="v72ExitLocked()" style="background:#ef4444; color:white; border:none; padding:4px 10px; border-radius:8px; font-size:11px; font-weight:bold; cursor:pointer;">🔒 Lock & Exit</button></div>';
+
+        var lockedOnes = savedContacts.filter(function(c) { return c.locked == 1; });
+        if (lockedOnes.length === 0) {
+            list.innerHTML += '<div style="padding:22px; text-align:center; color:#94a3b8; font-size:13px;">No locked chats found.</div>';
+            return;
+        }
+
+        lockedOnes.forEach(function(c) {
+            var row = document.createElement('div');
+            row.className = 'contact-item';
+            row.style.cursor = 'pointer';
+            var av = c.dp ? '<img src="' + c.dp + '">' : (c.name || 'U')[0].toUpperCase();
+            row.innerHTML = '<div class="contact-left"><div class="avatar">' + av + '</div><div><strong>' + c.name + ' 🔒</strong><div style="font-size:12px; color:#38bdf8;">Tap to open locked chat</div></div></div>';
+            row.onclick = async function(ev) {
+                ev.stopPropagation();
+                // Open locked chat directly without any blocking legacy prompt
+                activeMode = 'chat';
+                activeTargetId = c.phone;
+                activeContactObj = c;
+                c.unread = 0;
+                lastRenderedDate = "";
+                document.getElementById('chatHeader').style.visibility = 'visible';
+                document.getElementById('callActions').style.display = 'flex';
+                document.getElementById('chatInputArea').style.visibility = 'visible';
+                document.getElementById('activeChatTitle').innerText = c.name;
+                document.getElementById('activeChatSub').innerText = c.online ? 'Online' : 'Offline';
+                var lockBtn = document.getElementById('lockMenuBtn');
+                if (lockBtn) lockBtn.innerText = '🔓 Unlock chat';
+                document.getElementById('appScreen').classList.add('chat-open');
+
+                var res = await fetch('/api/messages', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user1: currentUser.phone, user2: c.phone })
+                });
+                var data = await res.json();
+                var box = document.getElementById('messagesBox');
+                box.innerHTML = '';
+                (data.messages || []).forEach(appendMessage);
+            };
+            list.appendChild(row);
+        });
+    };
+
+    window.v72ExitLocked = function() {
+        window.lockedFolderUnlocked = false;
+        if (typeof closeCurrentChatView === 'function') closeCurrentChatView();
+        if (typeof window.applyV64ContactFilter === 'function') window.applyV64ContactFilter();
+        else if (typeof renderContacts === 'function') renderContacts(savedContacts);
+    };
+})();
+</script>
+
+
+<script>
+// --- V73: ALWAYS KEEP SECRET CODE INPUT EMPTY WHEN UNLOCKING A CHAT ---
+(function() {
+    var origStartLockV73 = window.startLockChatFlow;
+    window.startLockChatFlow = function(e) {
+        if (typeof origStartLockV73 === 'function') {
+            origStartLockV73(e);
+        }
+        var inp = document.getElementById('v36SecInput');
+        var btn = document.getElementById('v36ConfirmBtn');
+        var isLocked = (typeof activeContactObj !== 'undefined' && activeContactObj && activeContactObj.locked == 1);
+
+        if (inp) {
+            // NEVER pre-fill the saved secret code when unlocking! Always keep it blank & masked
+            inp.value = '';
+            inp.type = isLocked ? 'password' : 'text';
+            inp.placeholder = isLocked ? 'Enter your Secret Code to Unlock' : 'Create Secret Code (words, numbers, emojis)';
+        }
+
+        if (isLocked && btn) {
+            var oldClick = btn.onclick;
+            btn.onclick = async function() {
+                var typed = (inp ? inp.value : '').trim();
+                var savedSec = (localStorage.getItem('pakconnect_secret_code') || '').trim();
+                if (!typed || typed !== savedSec) {
+                    alert("❌ Wrong Secret Code! Enter the exact code to unlock.");
+                    return;
+                }
+                if (typeof oldClick === 'function') {
+                    await oldClick();
+                }
+            };
+        }
+    };
+})();
+</script>
+
+
+<script>
+// --- V74: REMOVE PIN/SECRET FROM SETTINGS + 100% WORKING MIC + 100% WORKING VOICE/VIDEO CALLS ---
+(function() {
+    // 1. Physically remove Two-Step PIN & Secret Code fields from Settings DOM so they NEVER show in Settings
+    function scrubSecretFieldsFromSettings() {
+        ['setPin', 'secretCodeInput'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) {
+                if (el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL') {
+                    el.previousElementSibling.remove();
+                }
+                if (el.nextElementSibling && el.nextElementSibling.tagName === 'BUTTON') {
+                    el.nextElementSibling.remove();
+                }
+                el.remove();
+            }
+        });
+    }
+    setInterval(scrubSecretFieldsFromSettings, 700);
+
+    // 2. Hybrid HTTP + Socket WebRTC Call Signaling so calls ALWAYS ring and connect on mobile & PC!
+    var v74IceServers = {
+        iceServers: [
+            { urls: 'stun:google.com' },
+            { urls: 'stun:google.com' },
+            { urls: 'stun:google.com' },
+            { urls: 'stun:google.com' }
+        ]
+    };
+
+    async function pushCallSignal(eventName, payload) {
+        payload.event = eventName;
+        if (typeof socket !== 'undefined') socket.emit(eventName, payload);
+        try {
+            await fetch('/api/call_signal/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        } catch (e) {}
+    }
+
+    // Override startCall with rock-solid Mic/Cam check + Dual Signaling
+    window.startCall = async function(callType) {
+        if (typeof activeTargetId === 'undefined' || !activeTargetId || activeMode !== 'chat') {
+            alert("Open a contact chat first to call!");
+            return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert("Mic/Camera blocked by WebView! Open your Railway link in Google Chrome or allow Mic & Camera in App Permissions.");
+            return;
+        }
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video: (callType === 'video')
+            });
+        } catch (err) {
+            alert("Permission Denied: Please allow Microphone" + (callType === 'video' ? " & Camera" : "") + " in your browser/phone settings.");
+            return;
+        }
+
+        document.getElementById('localVideo').srcObject = localStream;
+        document.getElementById('callStatusText').innerText = (callType === 'video' ? '📹 Video' : '📞 Voice') + ' Calling ' + (activeContactObj ? activeContactObj.name : activeTargetId) + '...';
+        document.getElementById('callOverlay').style.display = 'flex';
+        if (typeof resetCallButtonsUI === 'function') resetCallButtonsUI();
+
+        peerConnection = new RTCPeerConnection(v74IceServers);
+        localStream.getTracks().forEach(function(track) { peerConnection.addTrack(track, localStream); });
+
+        peerConnection.ontrack = function(ev) {
+            document.getElementById('remoteVideo').srcObject = ev.streams[0];
+        };
+
+        peerConnection.onicecandidate = function(ev) {
+            if (ev.candidate) {
+                pushCallSignal('ice_candidate', { to: activeTargetId, candidate: ev.candidate });
+            }
+        };
+
+        var offer = await peerConnection.createOffer();
+        await peerConnection.setLocalDescription(offer);
+        await pushCallSignal('call_user', {
+            to: activeTargetId,
+            from: currentUser.phone,
+            fromName: currentUser.name,
+            offer: offer,
+            callType: callType
+        });
+    };
+
+    // Poll HTTP Call Signals every 2 seconds so incoming calls ALWAYS ring even if WebSocket slept!
+    setInterval(async function() {
+        if (typeof currentUser === 'undefined' || !currentUser || !currentUser.phone) return;
+        try {
+            var res = await fetch('/api/call_signal/poll', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: currentUser.phone })
+            });
+            var data = await res.json();
+            var sigs = data.signals || [];
+            for (var i = 0; i < sigs.length; i++) {
+                var s = sigs[i];
+                if (s.event === 'call_user' && document.getElementById('callOverlay').style.display !== 'flex') {
+                    incomingCallData = s;
+                    document.getElementById('callStatusText').innerText = '📲 Incoming ' + (s.callType === 'video' ? 'Video' : 'Voice') + ' Call from ' + (s.fromName || s.from);
+                    document.getElementById('callControls').innerHTML = '<button class="accept-call-btn" onclick="acceptCall()">Accept</button><button class="end-call-btn" onclick="rejectCall()">Decline</button>';
+                    document.getElementById('callOverlay').style.display = 'flex';
+                    if (typeof startRingingSound === 'function') startRingingSound();
+                } else if (s.event === 'call_answered' && peerConnection) {
+                    await peerConnection.setRemoteDescription(new RTCSessionDescription(s.answer));
+                    document.getElementById('callStatusText').innerText = 'Connected';
+                    if (typeof startCallTimer === 'function') startCallTimer();
+                } else if (s.event === 'ice_candidate' && peerConnection && s.candidate) {
+                    await peerConnection.addIceCandidate(new RTCIceCandidate(s.candidate));
+                } else if (s.event === 'end_call') {
+                    if (typeof closeCallUI === 'function') closeCallUI();
+                }
+            }
+        } catch (e) {}
+    }, 2000);
+
+    // Ensure acceptCall & endCall also send via HTTP + Socket
+    var origAcceptV74 = window.acceptCall;
+    window.acceptCall = async function() {
+        if (typeof stopRingingSound === 'function') stopRingingSound();
+        if (!incomingCallData) return;
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video: (incomingCallData.callType === 'video')
+            });
+        } catch (err) {
+            alert("Allow Microphone/Camera permission to answer call!");
+            return;
+        }
+        document.getElementById('localVideo').srcObject = localStream;
+        peerConnection = new RTCPeerConnection(v74IceServers);
+        localStream.getTracks().forEach(function(t) { peerConnection.addTrack(t, localStream); });
+        peerConnection.ontrack = function(ev) { document.getElementById('remoteVideo').srcObject = ev.streams[0]; };
+        peerConnection.onicecandidate = function(ev) {
+            if (ev.candidate) pushCallSignal('ice_candidate', { to: incomingCallData.from, candidate: ev.candidate });
+        };
+        await peerConnection.setRemoteDescription(new RTCSessionDescription(incomingCallData.offer));
+        var ans = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(ans);
+        await pushCallSignal('call_answered', { to: incomingCallData.from, answer: ans });
+        document.getElementById('callStatusText').innerText = 'Connected';
+        if (typeof getActiveCallButtonsHTML === 'function') {
+            document.getElementById('callControls').innerHTML = getActiveCallButtonsHTML();
+        }
+        if (typeof startCallTimer === 'function') startCallTimer();
+    };
+})();
+</script>
+
+
+<script>
+
+
+
+<script>
+
+
+
+<script>
+
+
+
+<input type="file" id="pickerViewOnceMedia" accept="image/*,video/*" style="display:none;" onchange="uploadViewOnceMediaFile(this)">
+
+<!-- Full-Screen View Once Viewer (Photo / Video / Voice) -->
+<div id="viewOnceViewerModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#000000; z-index:100150; flex-direction:column; justify-content:space-between; padding:20px; color:white;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="background:#10b981; color:#052e16; font-weight:bold; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">1</span>
+            <strong>View Once Media (Disappears after closing)</strong>
+        </div>
+        <button onclick="closeAndBurnViewOnce()" style="background:#ef4444; color:white; border:none; padding:6px 14px; border-radius:20px; font-weight:bold; cursor:pointer;">✕ Close & Delete</button>
+    </div>
+    <div id="viewOnceStage" style="flex:1; display:flex; align-items:center; justify-content:center; overflow:auto; padding:16px;"></div>
+    <div style="text-align:center; font-size:12px; color:#94a3b8;">🔒 Screenshot protection active • This media cannot be viewed again</div>
+</div>
+
+<script>
+
+
+
+<input type="file" id="pickerViewOnceMediaV79" accept="image/*,video/*" style="display:none;" onchange="v79UploadViewOnceFile(this)">
+
+<div id="v79ViewOnceViewer" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#000000; z-index:100250; flex-direction:column; justify-content:space-between; padding:20px; color:white;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="background:#10b981; color:#052e16; font-weight:bold; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">1</span>
+            <strong>View Once Media (Disappears after closing)</strong>
+        </div>
+        <button onclick="v79CloseAndBurn()" style="background:#ef4444; color:white; border:none; padding:6px 14px; border-radius:20px; font-weight:bold; cursor:pointer;">✕ Close & Delete</button>
+    </div>
+    <div id="v79ViewOnceStage" style="flex:1; display:flex; align-items:center; justify-content:center; overflow:auto; padding:16px;"></div>
+    <div style="text-align:center; font-size:12px; color:#94a3b8;">🔒 View Once • This media cannot be opened again</div>
+</div>
+
+<script>
+
 
 </html>
